@@ -18,6 +18,7 @@ package temporalcommon
 import (
 	"github.com/yourorg/temporal-common/activity"
 	"github.com/yourorg/temporal-common/client"
+	"github.com/yourorg/temporal-common/codec"
 	wf "github.com/yourorg/temporal-common/workflow"
 	"go.temporal.io/sdk/workflow"
 )
@@ -403,6 +404,28 @@ func ContinueAsNew(ctx workflow.Context, workflowFn interface{}, args ...interfa
 func DrainSignals[T any](ctx workflow.Context, signalName string) []T {
 	return wf.DrainSignals[T](ctx, signalName)
 }
+
+// ---------------------------------------------------------------------------
+// Payload encryption
+// ---------------------------------------------------------------------------
+
+// KeyProvider supplies encryption keys by ID (current key + older keys for
+// decrypting existing histories). Set Config.Encryption to enable encryption.
+type KeyProvider = codec.KeyProvider
+
+// NewStaticKeyProvider builds a KeyProvider from fixed 32-byte AES-256 keys.
+var NewStaticKeyProvider = codec.NewStaticKeyProvider
+
+// NewEncryptionCodec returns the AES-256-GCM payload codec.
+var NewEncryptionCodec = codec.NewEncryptionCodec
+
+// NewEncryptedDataConverter returns a data converter that encrypts payloads —
+// for clients built without Engine (e.g. an API service starting workflows).
+var NewEncryptedDataConverter = codec.NewDataConverter
+
+// NewCodecHTTPHandler serves a codec server for the Temporal Web UI / CLI.
+// Put it behind authentication.
+var NewCodecHTTPHandler = codec.NewCodecHTTPHandler
 
 // ---------------------------------------------------------------------------
 // Custom activity options builder

@@ -48,6 +48,7 @@ temporal-common/
 - `references/retry-presets.md` — Tất cả preset definitions, default NonRetryableErrorTypes
 - `references/testing.md` — TestEnvironment API, mock patterns, assertion helpers
 - `references/observability.md` — Metrics list, tracing spans, log fields chuẩn, SLA alerting
+- `references/security.md` — API key, mTLS rotation, payload encryption, codec server
 
 ---
 

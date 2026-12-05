@@ -276,6 +276,28 @@ err := temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), D
 
 `UpsertSchedule` creates the schedule, or updates it on later deploys; a schedule paused by operators stays paused. Also available: `PauseSchedule`, `UnpauseSchedule`, `TriggerSchedule`. `CreateSchedule` still fails if the schedule exists.
 
+### 11. Security
+
+```go
+keys, err := temporalcommon.NewStaticKeyProvider("2026-12", map[string][]byte{
+    "2026-12": key, // 32 bytes, AES-256 — load from your secret manager
+})
+engine, err := temporalcommon.New(temporalcommon.Config{
+    HostPort:   "my-ns.a1b2c.tmprl.cloud:7233",
+    Namespace:  "my-ns.a1b2c",
+    TaskQueue:  "my-service",
+    APIKey:     os.Getenv("TEMPORAL_API_KEY"), // TLS is enabled automatically
+    Encryption: keys,                          // payloads AND failure messages are encrypted
+})
+```
+
+- **API keys:** `APIKey`, or `APIKeyFunc` to rotate keys at runtime.
+- **mTLS:** the client certificate in `Config.TLS` is reloaded from disk when the files change, so certificates rotate without a restart.
+- **Payload encryption:** AES-256-GCM per payload, key ID in metadata. Keep old keys in the provider while any history still uses them.
+- **Codec server:** serve `temporalcommon.NewCodecHTTPHandler(temporalcommon.NewEncryptionCodec(keys))` behind authentication so the Web UI and CLI can decode payloads.
+
+See [references/security.md](references/security.md).
+
 ---
 
 ## Testing
@@ -323,6 +345,8 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
 })
 ```
 
+When `OTLPEndpoint` is set, the Temporal OpenTelemetry interceptor is added automatically, so workflows and activities produce spans with no extra code. If you pass your own tracing interceptor in `Interceptors`, set `DisableTemporalTracingInterceptor` to avoid duplicate spans.
+
 Structured logging via `go.uber.org/zap` is wired automatically.
 
 ### Metrics exported
@@ -359,10 +383,13 @@ temporal-common/
 │   └── options.go            # Retry presets (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct with safe defaults
+│   ├── options.go            # Client options: API key, mTLS rotation, encryption, tracing
 │   ├── engine.go             # Engine: Temporal client + worker facade
 │   ├── health.go             # HealthCheck for readiness probes
 │   ├── start.go              # StartOrAttach: idempotent workflow start
 │   └── shutdown.go           # Graceful shutdown with drain timeout
+├── codec/
+│   └── encryption.go         # AES-256-GCM payload codec, key rotation, codec server
 ├── workflow/
 │   ├── saga.go               # Saga manager: LIFO compensation, pivot point
 │   ├── versioning.go         # ChangeSet API over workflow.GetVersion
@@ -387,7 +414,8 @@ temporal-common/
     ├── versioning.md
     ├── retry-presets.md
     ├── testing.md
-    └── observability.md
+    ├── observability.md
+    └── security.md
 ```
 
 ---

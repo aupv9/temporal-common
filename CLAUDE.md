@@ -7,7 +7,8 @@ Mục tiêu: project mới chỉ viết business logic, không phải boilerplat
 
 ```
 temporal-common/
-├── client/           # Factory, config, health check, graceful shutdown
+├── client/           # Factory, config, API key / mTLS, health check, graceful shutdown
+├── codec/            # Payload encryption (AES-256-GCM), codec server
 ├── activity/         # Retry presets, error taxonomy, idempotency helpers
 ├── workflow/         # Saga, versioning, approval, parallel, continue-as-new, SLA, scheduler
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
@@ -20,7 +21,8 @@ temporal-common/
     ├── versioning.md
     ├── retry-presets.md
     ├── testing.md
-    └── observability.md
+    ├── observability.md
+    └── security.md
 ```
 
 ## Core Design Principles
@@ -164,6 +166,8 @@ temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{WarnAfter: time.Hour, Brea
 
 // Schedule — gọi mỗi lần deploy
 temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), MyWorkflow, input, opts)
+
+// Bảo mật: Config{APIKey: ..., Encryption: keyProvider} — xem references/security.md
 
 // Idempotency
 key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx)) // ổn định qua retry, duy nhất theo run

@@ -276,6 +276,28 @@ err := temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), D
 
 `UpsertSchedule` tạo schedule, hoặc cập nhật nó ở các lần deploy sau; schedule đang bị vận hành tạm dừng thì vẫn giữ trạng thái tạm dừng. Có thêm `PauseSchedule`, `UnpauseSchedule`, `TriggerSchedule`. `CreateSchedule` vẫn báo lỗi nếu schedule đã tồn tại.
 
+### 11. Bảo mật
+
+```go
+keys, err := temporalcommon.NewStaticKeyProvider("2026-12", map[string][]byte{
+    "2026-12": key, // 32 byte, AES-256 — lấy từ secret manager
+})
+engine, err := temporalcommon.New(temporalcommon.Config{
+    HostPort:   "my-ns.a1b2c.tmprl.cloud:7233",
+    Namespace:  "my-ns.a1b2c",
+    TaskQueue:  "my-service",
+    APIKey:     os.Getenv("TEMPORAL_API_KEY"), // TLS tự bật
+    Encryption: keys,                          // mã hoá cả payload LẪN message lỗi
+})
+```
+
+- **API key:** `APIKey`, hoặc `APIKeyFunc` để xoay vòng key khi đang chạy.
+- **mTLS:** cert client trong `Config.TLS` được nạp lại từ đĩa khi file thay đổi, nên xoay vòng cert không cần restart.
+- **Mã hoá payload:** AES-256-GCM cho từng payload, key ID nằm trong metadata. Giữ key cũ trong provider chừng nào còn history dùng nó.
+- **Codec server:** chạy `temporalcommon.NewCodecHTTPHandler(temporalcommon.NewEncryptionCodec(keys))` sau lớp xác thực để Web UI và CLI giải mã được payload.
+
+Xem [references/security.md](references/security.md).
+
 ---
 
 ## Testing
@@ -339,6 +361,8 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
 })
 ```
 
+Khi có `OTLPEndpoint`, interceptor OpenTelemetry của Temporal được gắn tự động, nên workflow và activity sinh span mà không cần viết thêm code. Nếu bạn tự truyền interceptor tracing qua `Interceptors`, đặt `DisableTemporalTracingInterceptor` để tránh span bị trùng.
+
 Structured logging qua `go.uber.org/zap` được wire tự động.
 
 ### Metrics được collect
@@ -375,10 +399,13 @@ temporal-common/
 │   └── options.go            # Retry preset (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct với default an toàn
+│   ├── options.go            # Client options: API key, xoay vòng mTLS, mã hoá, tracing
 │   ├── engine.go             # Engine: facade cho Temporal client + worker
 │   ├── health.go             # HealthCheck cho readiness probe
 │   ├── start.go              # StartOrAttach: khởi chạy workflow idempotent
 │   └── shutdown.go           # Graceful shutdown với drain timeout
+├── codec/
+│   └── encryption.go         # Codec AES-256-GCM, xoay vòng key, codec server
 ├── workflow/
 │   ├── saga.go               # Saga manager: LIFO compensation, pivot point
 │   ├── versioning.go         # ChangeSet API bọc workflow.GetVersion
@@ -403,7 +430,8 @@ temporal-common/
     ├── versioning.md         # ChangeSet API, naming convention, cleanup
     ├── retry-presets.md      # Bảng giá trị timeout/retry của từng preset
     ├── testing.md            # Hướng dẫn viết test, approval, replay test
-    └── observability.md      # Metrics, tracing, search attributes
+    ├── observability.md      # Metrics, tracing, search attributes
+    └── security.md           # API key, mTLS, mã hoá payload, codec server
 ```
 
 ---

@@ -37,16 +37,7 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
 })
 ```
 
-To add Temporal-specific tracing spans (workflow/activity auto-instrumentation), pass the Temporal SDK's tracing interceptor via `Config.Interceptors`:
-
-```go
-import "go.temporal.io/sdk/contrib/opentelemetry"
-
-tracingInterceptor, _ := opentelemetry.NewTracingInterceptor(opentelemetry.TracerOptions{})
-engine, _ := temporalcommon.New(temporalcommon.Config{
-    Interceptors: []interceptor.ClientInterceptor{tracingInterceptor},
-})
-```
+The Temporal OpenTelemetry interceptor (`go.temporal.io/sdk/contrib/opentelemetry`) is added automatically, so starting a workflow, running it, and every activity produce spans (`StartWorkflow:`, `RunWorkflow:`, `RunActivity:` …) linked into one trace, with no extra code. Interceptors passed in `Config.Interceptors` run first. If one of them is already a tracing interceptor, set `Config.DisableTemporalTracingInterceptor = true` to avoid duplicate spans.
 
 ## Logging (Zap)
 

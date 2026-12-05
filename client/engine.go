@@ -2,11 +2,8 @@ package client
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net/http"
-	"os"
 	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -31,11 +28,12 @@ type Engine struct {
 	shutdownOnce    sync.Once             // guards Shutdown so Start + an explicit Shutdown don't double-stop
 }
 
-// New creates an Engine from the given Config, wiring in observability
-// (Prometheus metrics + OTLP tracing) based on the config flags.
+// New creates an Engine from the given Config, wiring in authentication (mTLS
+// or API key), payload encryption and observability (Prometheus metrics, OTLP
+// tracing with the Temporal tracing interceptor) based on the config.
 //
-// New validates that TaskQueue is non-empty and returns an error if the
-// Temporal client cannot be established.
+// New validates the config (TaskQueue required, mutually exclusive options)
+// and returns an error if the Temporal client cannot be established.
 func New(cfg Config) (*Engine, error) {
 	cfg.applyDefaults()
 
@@ -48,53 +46,15 @@ func New(cfg Config) (*Engine, error) {
 		return nil, fmt.Errorf("create zap logger: %w", err)
 	}
 
-	// Build client options
-	clientOpts := client.Options{
-		HostPort:  cfg.HostPort,
-		Namespace: cfg.Namespace,
-		Logger:    observability.NewZapLogger(logger),
-	}
-
-	if cfg.Identity != "" {
-		clientOpts.Identity = cfg.Identity
-	}
-
-	// TLS
-	if cfg.TLS != nil {
-		tlsCfg, err := buildTLSConfig(cfg.TLS)
-		if err != nil {
-			return nil, fmt.Errorf("build TLS config: %w", err)
-		}
-		clientOpts.ConnectionOptions = client.ConnectionOptions{
-			TLS: tlsCfg,
-		}
-	}
-
-	// Prometheus metrics
-	var metricsRegistry *prometheus.Registry
-	if cfg.Metrics.Enabled {
-		metricsRegistry = prometheus.NewRegistry()
-		clientOpts.MetricsHandler = observability.NewPrometheusMetricsHandler(metricsRegistry)
-	}
-
-	// OpenTelemetry tracing — set up global provider; wire interceptors from Config.
-	tracingShutdown := func(_ context.Context) error { return nil }
-	if cfg.Tracing.OTLPEndpoint != "" {
-		_, shutdown, err := observability.SetupTracing(cfg.Tracing)
-		if err != nil {
-			return nil, fmt.Errorf("setup tracing: %w", err)
-		}
-		tracingShutdown = shutdown
-	}
-
-	// User-supplied interceptors (e.g. opentelemetry.NewTracingInterceptor).
-	if len(cfg.Interceptors) > 0 {
-		clientOpts.Interceptors = cfg.Interceptors
+	clientOpts, extras, err := buildClientOptions(cfg, observability.NewZapLogger(logger))
+	if err != nil {
+		return nil, err
 	}
 
 	// Create Temporal client
 	c, err := client.Dial(clientOpts)
 	if err != nil {
+		_ = extras.tracingShutdown(context.Background())
 		return nil, fmt.Errorf("dial Temporal server at %s: %w", cfg.HostPort, err)
 	}
 
@@ -105,9 +65,9 @@ func New(cfg Config) (*Engine, error) {
 		client:          c,
 		worker:          w,
 		config:          cfg,
-		tracingShutdown: tracingShutdown,
+		tracingShutdown: extras.tracingShutdown,
 		logger:          logger,
-		metricsRegistry: metricsRegistry,
+		metricsRegistry: extras.metricsRegistry,
 	}, nil
 }
 
@@ -198,33 +158,4 @@ func (e *Engine) ServeMetrics(ctx context.Context, addr string) error {
 		_ = srv.Shutdown(context.Background())
 		return nil
 	}
-}
-
-func buildTLSConfig(cfg *TLSConfig) (*tls.Config, error) {
-	tlsCfg := &tls.Config{
-		ServerName: cfg.ServerName,
-		MinVersion: tls.VersionTLS12,
-	}
-
-	if cfg.CertFile != "" && cfg.KeyFile != "" {
-		cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
-		if err != nil {
-			return nil, fmt.Errorf("load client certificate: %w", err)
-		}
-		tlsCfg.Certificates = []tls.Certificate{cert}
-	}
-
-	if cfg.CAFile != "" {
-		caData, err := os.ReadFile(cfg.CAFile)
-		if err != nil {
-			return nil, fmt.Errorf("read CA file: %w", err)
-		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(caData) {
-			return nil, fmt.Errorf("parse CA certificate from %s", cfg.CAFile)
-		}
-		tlsCfg.RootCAs = pool
-	}
-
-	return tlsCfg, nil
 }
