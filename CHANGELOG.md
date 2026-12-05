@@ -8,6 +8,26 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The activity presets and `OptionsBuilder.Apply` set `WaitForCancellation`:
+  cancelling a workflow waits for its running activities to finish (or to
+  acknowledge the cancellation through a heartbeat) instead of failing them
+  at once. Cancellation can take up to the activity's `StartToCloseTimeout`
+  when it does not heartbeat. Guarded by `workflow.GetVersion`
+  (`temporal-common-wait-for-activity-cancellation-2026-12`): executions
+  that used a preset before upgrading keep the old behaviour, new ones
+  record a version marker.
+
+### Fixed
+
+- A saga step still running when the workflow was cancelled was never
+  compensated: the workflow got a `CanceledError` right away, skipped
+  `AddCompensation`, and the step's side effect remained after it completed
+  on the worker. The step's real outcome is now awaited, so it is rolled
+  back. `ExecuteParallel` with `FailFast` likewise reports activities that
+  completed after the cancellation as succeeded.
+
 ## [0.1.0] - 2026-12-05
 
 First tagged release. Earlier code was only available as untagged commits

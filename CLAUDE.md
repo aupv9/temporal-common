@@ -71,7 +71,7 @@ temporalcommon.NewCompensationError("message", sagaID, step, cause)
 
 Mỗi activity PHẢI có:
 1. Extract idempotency key: `temporalcommon.IdempotencyKey(activity.GetInfo(ctx))`
-2. Heartbeat nếu operation > 10s: `activity.RecordHeartbeat(ctx, "...")`
+2. Heartbeat nếu operation > 10s: `activity.RecordHeartbeat(ctx, "...")` — cũng là cách activity nhận được cancel; preset bắt workflow bị cancel đợi activity đang chạy xong rồi mới compensate
 3. Bọc side effect bằng `temporalcommon.ExecuteIdempotent(ctx, store, key, &result, fn)` — tự trả kết quả đã ghi khi retry và chặn chạy đồng thời
 4. Classify errors đúng type khi return
 

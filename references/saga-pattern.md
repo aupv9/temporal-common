@@ -24,7 +24,7 @@ Forward:                 A → B → C
 Compensation on failure: C → B → A
 ```
 
-Compensation runs on a **disconnected context**, so it also runs when the workflow is cancelled. Termination and workflow execution/run timeouts kill the workflow without running any code — stop a saga by cancelling it, never by terminating it, and avoid short workflow timeouts on saga workflows.
+Compensation runs on a **disconnected context**, so it also runs when the workflow is cancelled. If the cancellation arrives while a step is running, the presets wait for that step's outcome (see `retry-presets.md`): a step that completes anyway returns success, its `AddCompensation` runs, and it is rolled back with the others; the next step is never started. A step that is the last one before `Complete()` and finishes after the cancellation completes the saga normally — check `ctx.Err()` before `Complete()` if a late cancellation should still roll back. Termination and workflow execution/run timeouts kill the workflow without running any code — stop a saga by cancelling it, never by terminating it, and avoid short workflow timeouts on saga workflows.
 
 ## Pivot Point
 

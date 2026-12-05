@@ -89,3 +89,45 @@ func TestExternalAPIOptions_RetryableErrorIsRetried(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int32(2), flakyCalls.Load(), "first attempt fails, second succeeds")
 }
+
+// waitForCancellationWorkflow reports the WaitForCancellation setting that a
+// preset (or OptionsBuilder.Apply) puts on the context.
+func waitForCancellationWorkflow(ctx workflow.Context, preset string) (bool, error) {
+	if preset == "builder" {
+		ctx = activity.NewOptionsBuilder().Apply(ctx)
+	} else {
+		ctx = presets[preset](ctx)
+	}
+	return workflow.GetActivityOptions(ctx).WaitForCancellation, nil
+}
+
+// New executions wait for a running activity's outcome when cancelled, so a
+// step that completes anyway is still compensated. Executions that started
+// before the change keep the old behaviour; the replay fixtures in
+// integration/testdata/histories cover that side.
+func TestPresets_NewExecutionsWaitForActivityCancellation(t *testing.T) {
+	names := []string{"builder"}
+	for name := range presets {
+		names = append(names, name)
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			var suite testsuite.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterWorkflow(waitForCancellationWorkflow)
+
+			env.ExecuteWorkflow(waitForCancellationWorkflow, name)
+
+			require.True(t, env.IsWorkflowCompleted())
+			require.NoError(t, env.GetWorkflowError())
+			var wait bool
+			require.NoError(t, env.GetWorkflowResult(&wait))
+			assert.True(t, wait)
+		})
+	}
+}
+
+func TestOptionsBuilder_Build_LeavesWaitForCancellationUnset(t *testing.T) {
+	assert.False(t, activity.NewOptionsBuilder().Build().WaitForCancellation,
+		"Build has no workflow context to version the setting with")
+}

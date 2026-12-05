@@ -119,12 +119,20 @@ func (b *OptionsBuilder) NoRetry() *OptionsBuilder {
 
 // Apply sets the built options on ctx and returns the new context.
 // Pass the returned context to workflow.ExecuteActivity.
+//
+// Like the presets, Apply makes cancellation wait for running activities
+// (see WaitForCancellationChangeID).
 func (b *OptionsBuilder) Apply(ctx workflow.Context) workflow.Context {
-	return workflow.WithActivityOptions(ctx, b.Build())
+	return withPreset(ctx, b.Build())
 }
 
 // Build returns the constructed workflow.ActivityOptions.
 // Use this if you need to inspect or further modify the options before applying.
+//
+// Build has no workflow context, so it leaves WaitForCancellation false;
+// Apply sets it. If you apply Build's result yourself in a saga, set
+// WaitForCancellation to true in new workflow code, guarded by
+// workflow.GetVersion if executions are already running.
 func (b *OptionsBuilder) Build() workflow.ActivityOptions {
 	opts := workflow.ActivityOptions{
 		ScheduleToCloseTimeout: b.scheduleToClose,

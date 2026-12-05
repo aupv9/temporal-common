@@ -231,8 +231,8 @@ func TestSaga_CompensatesOnCancellation(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("reserve step never ran")
 	}
-	// Cancel only once the step's completion is recorded: a step cancelled
-	// while in flight has not registered its compensation yet.
+	// Cancel once the step has completed, while the workflow waits;
+	// saga_cancel_test.go covers a cancellation that arrives mid-step.
 	require.Eventually(t, func() bool {
 		for _, et := range eventTypes(ctx, t, run.GetID(), run.GetRunID()) {
 			if et == enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED {

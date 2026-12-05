@@ -47,6 +47,10 @@ type ParallelOptions struct {
 	// FailFast stops starting new activities after the first failure and
 	// cancels the ones still running. Activities that never started are
 	// reported with ErrParallelSkipped.
+	//
+	// With the library's activity presets, a cancelled activity's real
+	// outcome is awaited: one that completes anyway is reported with a nil
+	// Err, so the caller can still compensate it.
 	FailFast bool
 }
 

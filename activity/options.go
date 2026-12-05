@@ -14,7 +14,7 @@ import (
 // Characteristics: moderate timeout, exponential backoff with 5 attempts,
 // business errors are non-retryable.
 func WithExternalAPIOptions(ctx workflow.Context) workflow.Context {
-	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+	return withPreset(ctx, workflow.ActivityOptions{
 		ScheduleToCloseTimeout: 5 * time.Minute,
 		StartToCloseTimeout:    2 * time.Minute,
 		HeartbeatTimeout:       30 * time.Second,
@@ -44,7 +44,7 @@ func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
 // Characteristics: short timeout, fixed-rate retry (no backoff), business errors
 // are non-retryable. Notification failures should never block the main saga.
 func WithNotificationOptions(ctx workflow.Context) workflow.Context {
-	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+	return withPreset(ctx, workflow.ActivityOptions{
 		ScheduleToCloseTimeout: 2 * time.Minute,
 		StartToCloseTimeout:    1 * time.Minute,
 		RetryPolicy: &temporal.RetryPolicy{
@@ -62,7 +62,7 @@ func WithNotificationOptions(ctx workflow.Context) workflow.Context {
 // Characteristics: tight timeout, aggressive retry with exponential backoff,
 // suitable for services that should recover quickly.
 func WithInternalServiceOptions(ctx workflow.Context) workflow.Context {
-	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+	return withPreset(ctx, workflow.ActivityOptions{
 		ScheduleToCloseTimeout: 1 * time.Minute,
 		StartToCloseTimeout:    30 * time.Second,
 		RetryPolicy: &temporal.RetryPolicy{
@@ -81,7 +81,7 @@ func WithInternalServiceOptions(ctx workflow.Context) workflow.Context {
 // Characteristics: 24-hour schedule window, mandatory heartbeat every 60s,
 // conservative retry count (job failures are expensive to restart).
 func WithLongRunningOptions(ctx workflow.Context) workflow.Context {
-	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+	return withPreset(ctx, workflow.ActivityOptions{
 		ScheduleToCloseTimeout: 24 * time.Hour,
 		StartToCloseTimeout:    23 * time.Hour,
 		HeartbeatTimeout:       60 * time.Second,
@@ -93,6 +93,36 @@ func WithLongRunningOptions(ctx workflow.Context) workflow.Context {
 			NonRetryableErrorTypes: defaultNonRetryableErrorTypes(),
 		},
 	})
+}
+
+// WaitForCancellationChangeID is the workflow.GetVersion change ID behind the
+// WaitForCancellation setting of the presets and OptionsBuilder.Apply.
+//
+// When a workflow is cancelled while an activity is running, the presets
+// make the workflow wait for that activity's real outcome instead of
+// failing it with a CanceledError straight away. An activity that
+// completes anyway returns its result, so the workflow still registers its
+// saga compensation and rolls it back; an activity that heartbeats sees the
+// cancellation and can stop early. Without it, a step that completed on the
+// worker after the cancellation was never compensated.
+//
+// The change is versioned: an execution whose first preset call happened
+// before this change keeps the old behaviour for its whole run, so
+// executions already running replay without non-determinism errors. New
+// executions record a version marker and wait. The trade-off is that
+// cancelling waits for in-flight activities: up to StartToCloseTimeout for
+// one that does not heartbeat.
+const WaitForCancellationChangeID = "temporal-common-wait-for-activity-cancellation-2026-12"
+
+// waitForCancellation reports whether activities scheduled by this execution
+// wait for their outcome when the workflow is cancelled.
+func waitForCancellation(ctx workflow.Context) bool {
+	return workflow.GetVersion(ctx, WaitForCancellationChangeID, workflow.DefaultVersion, 1) >= 1
+}
+
+func withPreset(ctx workflow.Context, opts workflow.ActivityOptions) workflow.Context {
+	opts.WaitForCancellation = waitForCancellation(ctx)
+	return workflow.WithActivityOptions(ctx, opts)
 }
 
 // defaultNonRetryableErrorTypes returns the error types every preset treats as

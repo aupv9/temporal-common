@@ -104,7 +104,8 @@ func TestReplay(t *testing.T) {
 
 - Keep a few histories per workflow type, covering the main paths (happy path, compensation, approval…).
 - Capture them from a real cluster with `tctest.ExportHistory(ctx, client, workflowID, runID, path)` or `temporal workflow show --output json`. Scrub host names and sensitive data before committing.
-- `examples/loan-disbursement/record_histories_test.go` records fixtures from a local dev server (`testsuite.StartDevServer`): `go test -tags record_histories -run TestRecordHistories ./examples/loan-disbursement/`.
+- `examples/loan-disbursement/record_histories_test.go` records fixtures from a local dev server (`testsuite.StartDevServer`): `go test -tags record_histories -run TestRecordHistories ./examples/loan-disbursement/`. `integration/record_histories_test.go` does the same for the library's own fixtures (`make record-histories` runs both).
+- A library change that alters workflow behaviour keeps a fixture recorded with the previous release (e.g. `integration/testdata/histories/saga-cancel-mid-step.v0.1.0.json`); never re-record those.
 - When replay fails after an intended change, add a version guard — do not just re-record. Re-record only once old executions have drained and the guard is removed.
 
 ## Integration Tests
@@ -117,6 +118,8 @@ The SDK test environment does not run Update validators against a server, does n
 | `TestStartOrAttach_AgainstRealServer` | Attach while running; no re-run after completion |
 | `TestShutdown_LetsInFlightActivityFinish` | `ShutdownTimeout` drains in-flight activities |
 | `TestSaga_CompensatesOnCancellation` | Cancelling a workflow runs its compensations |
+| `TestSaga_CompensatesStepThatCompletesAfterCancellation` | A step still running when the workflow is cancelled is compensated if it completes |
+| `TestSagaCancelMidStep_Replay` | Histories from v0.1.0 and the current code replay (the cancellation change is versioned) |
 | `TestApproval_UpdateValidatorRejectsBeforeHistory` | Rejected decisions never reach history |
 | `TestUpsertSchedule_CreateUpdatePauseTrigger` | Upsert on redeploy keeps a paused schedule paused |
 | `TestContinueAsNew_UsesRealHistoryLength` | Continue-as-new triggers on real history and carries state |

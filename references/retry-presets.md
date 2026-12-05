@@ -31,6 +31,18 @@ ctx = temporalcommon.NewOptionsBuilder().
     Apply(ctx)
 ```
 
+## Cancellation Waits for Running Activities
+
+Every preset (and `OptionsBuilder.Apply`) sets `WaitForCancellation`. When the workflow is cancelled while an activity is running, the workflow waits for that activity's real outcome instead of failing it with a `CanceledError` at once:
+
+- the activity **completes anyway** → `Get` returns its result, so the workflow registers the saga compensation and rolls it back;
+- the activity **heartbeats** → it sees the cancellation, can stop early and return `ctx.Err()`;
+- the activity **was not started yet** → it is cancelled immediately.
+
+Without this, a step that finished on the worker after the cancellation was never compensated. The cost is that cancelling waits for in-flight activities: up to `StartToCloseTimeout` for one that does not heartbeat. Activities longer than ~10s should heartbeat so they react quickly.
+
+The change is guarded by `workflow.GetVersion` with change ID `temporal-common-wait-for-activity-cancellation-2026-12` (`activity.WaitForCancellationChangeID`): an execution whose first preset call happened before the upgrade keeps the old behaviour for its whole run, so running executions replay safely; new executions record a version marker (it appears in `TemporalChangeVersion`). `OptionsBuilder.Build` has no workflow context and leaves `WaitForCancellation` unset.
+
 ## Preset Selection Guide
 
 - **Third-party / partner API, SaaS provider, external gateway** → `WithExternalAPIOptions` (moderate retry, heartbeat required)

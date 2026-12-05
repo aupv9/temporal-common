@@ -39,3 +39,4 @@ redis-down:
 ## record-histories: re-record replay fixtures after an intentional, versioned workflow change
 record-histories:
 	go test -tags record_histories -run TestRecordHistories -count=1 ./examples/loan-disbursement/
+	go test -tags 'integration record_histories' -run TestRecordHistories -count=1 ./integration/
