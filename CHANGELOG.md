@@ -8,9 +8,11 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
-First tagged release, planned as v0.1.0. Earlier code was only available as
-untagged commits under the placeholder module path; the list below is what
-changed for anyone who used those commits.
+## [0.1.0] - 2026-12-05
+
+First tagged release. Earlier code was only available as untagged commits
+under the placeholder module path; the list below is what changed for anyone
+who used those commits.
 
 ### Breaking
 
