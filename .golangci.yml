@@ -1,0 +1,48 @@
+version: "2"
+
+run:
+  timeout: 5m
+  # Lint the build-tagged integration and fixture-recording tests too.
+  build-tags:
+    - integration
+    - record_histories
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - unconvert
+    - usestdlibvars
+  settings:
+    errorlint:
+      # %v is used deliberately where the cause must not be unwrappable
+      # (e.g. errors crossing the Temporal failure boundary).
+      errorf: false
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - noctx
+      - path: examples/
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/aupv9/temporal-common

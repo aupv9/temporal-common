@@ -85,8 +85,9 @@ func ExportHistory(ctx context.Context, c client.Client, workflowID, runID, path
 	if err != nil {
 		return fmt.Errorf("export history %s: encode: %w", workflowID, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	// Fixtures are committed to the repository, so use ordinary file modes.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // fixture directory
 		return fmt.Errorf("export history %s: %w", workflowID, err)
 	}
-	return os.WriteFile(path, data, 0o644)
+	return os.WriteFile(path, data, 0o644) //nolint:gosec // fixture file
 }

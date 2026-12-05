@@ -16,11 +16,12 @@
 package temporalcommon
 
 import (
+	"go.temporal.io/sdk/workflow"
+
 	"github.com/aupv9/temporal-common/activity"
 	"github.com/aupv9/temporal-common/client"
 	"github.com/aupv9/temporal-common/codec"
 	wf "github.com/aupv9/temporal-common/workflow"
-	"go.temporal.io/sdk/workflow"
 )
 
 // ---------------------------------------------------------------------------
@@ -145,7 +146,7 @@ var IdempotencyKey = activity.IdempotencyKey
 // IdempotencyKeyNoRetry is the former name of IdempotencyKey.
 //
 // Deprecated: use IdempotencyKey.
-var IdempotencyKeyNoRetry = activity.IdempotencyKeyNoRetry
+var IdempotencyKeyNoRetry = activity.IdempotencyKeyNoRetry //nolint:staticcheck // deprecated alias re-exported for compatibility
 
 // ---------------------------------------------------------------------------
 // Saga

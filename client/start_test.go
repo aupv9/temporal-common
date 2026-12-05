@@ -8,13 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
-	workflowpb "go.temporal.io/api/workflow/v1"
-	"go.temporal.io/api/workflowservice/v1"
 	sdkclient "go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/mocks"
+	sdkworkflow "go.temporal.io/sdk/workflow"
 )
 
 const testWorkflowID = "process-request-req-1"
@@ -25,11 +23,11 @@ func alreadyStartedErr(runID string) error {
 	return serviceerror.NewWorkflowExecutionAlreadyStarted("workflow execution already started", "req-id", runID)
 }
 
-func describeResp(runID string, status enumspb.WorkflowExecutionStatus) *workflowservice.DescribeWorkflowExecutionResponse {
-	return &workflowservice.DescribeWorkflowExecutionResponse{
-		WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
-			Execution: &commonpb.WorkflowExecution{WorkflowId: testWorkflowID, RunId: runID},
-			Status:    status,
+func describeResp(runID string, status enumspb.WorkflowExecutionStatus) *sdkclient.WorkflowExecutionDescription {
+	return &sdkclient.WorkflowExecutionDescription{
+		WorkflowExecutionMetadata: sdkclient.WorkflowExecutionMetadata{
+			WorkflowExecution: sdkworkflow.Execution{ID: testWorkflowID, RunID: runID},
+			Status:            status,
 		},
 	}
 }
@@ -67,7 +65,7 @@ func TestStartOrAttach_AlreadyRunning(t *testing.T) {
 	c := mocks.NewClient(t)
 	var opts sdkclient.StartWorkflowOptions
 	expectExecute(c, &opts, nil, alreadyStartedErr("run-1"))
-	c.On("DescribeWorkflowExecution", mock.Anything, testWorkflowID, "").
+	c.On("DescribeWorkflow", mock.Anything, testWorkflowID, "").
 		Return(describeResp("run-1", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING), nil).Once()
 
 	h, err := StartOrAttach(context.Background(), c, testWorkflowID, "tq", testWorkflow, "arg")
@@ -87,7 +85,7 @@ func TestStartOrAttach_AlreadyClosed_IsNotRestarted(t *testing.T) {
 			var opts sdkclient.StartWorkflowOptions
 			// .Once(): a second ExecuteWorkflow call (a re-run) fails the mock.
 			expectExecute(c, &opts, nil, alreadyStartedErr("run-old"))
-			c.On("DescribeWorkflowExecution", mock.Anything, testWorkflowID, "").
+			c.On("DescribeWorkflow", mock.Anything, testWorkflowID, "").
 				Return(describeResp("run-old", status), nil).Once()
 
 			h, err := StartOrAttach(context.Background(), c, testWorkflowID, "tq", testWorkflow, "arg")
@@ -123,7 +121,7 @@ func TestStartOrAttach_DescribeFails(t *testing.T) {
 	c := mocks.NewClient(t)
 	var opts sdkclient.StartWorkflowOptions
 	expectExecute(c, &opts, nil, alreadyStartedErr("run-1"))
-	c.On("DescribeWorkflowExecution", mock.Anything, testWorkflowID, "").
+	c.On("DescribeWorkflow", mock.Anything, testWorkflowID, "").
 		Return(nil, errors.New("frontend unavailable")).Once()
 
 	_, err := StartOrAttach(context.Background(), c, testWorkflowID, "tq", testWorkflow, "arg")

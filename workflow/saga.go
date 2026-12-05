@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aupv9/temporal-common/activity"
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/aupv9/temporal-common/activity"
 )
 
 // compensation holds a single rollback step.

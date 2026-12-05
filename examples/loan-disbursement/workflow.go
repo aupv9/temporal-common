@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"time"
 
-	temporalcommon "github.com/aupv9/temporal-common"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	temporalcommon "github.com/aupv9/temporal-common"
 )
 
 // Typed search attribute keys — defined once, reused across the workflow.

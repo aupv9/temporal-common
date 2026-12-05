@@ -98,21 +98,20 @@ func StartOrAttachWithOptions(
 		return WorkflowHandle{}, fmt.Errorf("start workflow %q: %w", workflowID, err)
 	}
 
-	resp, descErr := c.DescribeWorkflowExecution(ctx, workflowID, "")
+	desc, descErr := c.DescribeWorkflow(ctx, workflowID, "")
 	if descErr != nil {
 		return WorkflowHandle{}, fmt.Errorf(
 			"workflow %q already started but describe failed: %w", workflowID, descErr)
 	}
-	info := resp.GetWorkflowExecutionInfo()
-	if info == nil {
+	if desc == nil || desc.WorkflowExecution.RunID == "" {
 		return WorkflowHandle{}, fmt.Errorf(
 			"workflow %q already started but describe returned no execution info", workflowID)
 	}
 
-	running := info.GetStatus() == enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING
+	running := desc.Status == enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING
 	return WorkflowHandle{
 		WorkflowID:     workflowID,
-		RunID:          info.GetExecution().GetRunId(),
+		RunID:          desc.WorkflowExecution.RunID,
 		AlreadyRunning: running,
 		AlreadyClosed:  !running,
 	}, nil

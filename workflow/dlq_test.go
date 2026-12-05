@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
-	tctest "github.com/aupv9/temporal-common/testing"
-	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
+
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 // ---------------------------------------------------------------------------
@@ -170,11 +171,7 @@ func TestSaga_DLQHandler_EventFieldsCorrect(t *testing.T) {
 	var capturedEvent workflow.CompensationFailureEvent
 	var called atomic.Bool
 
-	// Custom in-process DLQ handler for field inspection.
-	type captureDLQ struct{}
-	// We cannot easily use an in-process handler in Temporal test env because
-	// DLQ handler calls workflow.ExecuteActivity. Instead, verify via mock args.
-	// This test uses ActivityDLQHandler and inspects what was passed to the sink.
+	// Inspect the event through the arguments passed to the DLQ sink activity.
 
 	env := tctest.NewTestEnvironment(t)
 	defer env.Cleanup()

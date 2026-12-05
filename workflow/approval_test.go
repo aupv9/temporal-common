@@ -4,11 +4,12 @@ import (
 	"testing"
 	"time"
 
-	tctest "github.com/aupv9/temporal-common/testing"
-	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	goworkflow "go.temporal.io/sdk/workflow"
+
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 // ---------------------------------------------------------------------------

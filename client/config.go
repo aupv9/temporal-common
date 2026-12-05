@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/aupv9/temporal-common/codec"
-	"github.com/aupv9/temporal-common/observability"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/interceptor"
+
+	"github.com/aupv9/temporal-common/codec"
+	"github.com/aupv9/temporal-common/observability"
 )
 
 // Config is the sole configuration struct a consuming project needs to set.

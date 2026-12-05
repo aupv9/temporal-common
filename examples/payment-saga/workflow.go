@@ -3,8 +3,9 @@ package paymentsaga
 import (
 	"fmt"
 
-	temporalcommon "github.com/aupv9/temporal-common"
 	"go.temporal.io/sdk/workflow"
+
+	temporalcommon "github.com/aupv9/temporal-common"
 )
 
 const TaskQueue = "payment-saga"

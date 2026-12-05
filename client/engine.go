@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
-	"github.com/aupv9/temporal-common/observability"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"go.uber.org/zap"
+
+	"github.com/aupv9/temporal-common/observability"
 )
 
 // Engine is the central facade for a Temporal client + worker.
@@ -141,7 +143,7 @@ func (e *Engine) ServeMetrics(ctx context.Context, addr string) error {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	srv := &http.Server{Addr: addr, Handler: mux}
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
 	errCh := make(chan error, 1)
 	go func() {

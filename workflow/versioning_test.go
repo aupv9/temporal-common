@@ -3,10 +3,11 @@ package workflow_test
 import (
 	"testing"
 
-	tctest "github.com/aupv9/temporal-common/testing"
-	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
 	goworkflow "go.temporal.io/sdk/workflow"
+
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 // ---------------------------------------------------------------------------

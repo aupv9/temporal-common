@@ -4,11 +4,12 @@ import (
 	"testing"
 	"time"
 
-	tctest "github.com/aupv9/temporal-common/testing"
-	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	goworkflow "go.temporal.io/sdk/workflow"
+
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 // ---------------------------------------------------------------------------
@@ -37,19 +38,6 @@ func stateBasicWorkflow(ctx goworkflow.Context) (stateResult, error) {
 
 	snap := state.Snapshot()
 	return stateResult{Stage: snap.Stage, Meta: snap.Meta}, nil
-}
-
-func stateQueryWorkflow(ctx goworkflow.Context) error {
-	state := workflow.NewWorkflowState(ctx)
-	state.SetStage("STEP_ONE")
-
-	ctx = goworkflow.WithActivityOptions(ctx, goworkflow.ActivityOptions{
-		StartToCloseTimeout: 5 * time.Second,
-	})
-	_ = goworkflow.ExecuteActivity(ctx, enrichAActivity).Get(ctx, nil)
-
-	state.SetStage("STEP_TWO")
-	return nil
 }
 
 func stateInitStageWorkflow(ctx goworkflow.Context) (string, error) {

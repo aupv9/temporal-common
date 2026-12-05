@@ -33,27 +33,9 @@ func errorActivity(_ context.Context) error {
 	return errors.New("normal error")
 }
 
-func cancelledActivity(ctx context.Context) error {
-	<-ctx.Done()
-	return ctx.Err()
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-
-func callWrapped(t *testing.T, fn interface{}, args ...interface{}) []interface{} {
-	t.Helper()
-	// We invoke the wrapped function directly using reflection to simulate
-	// Temporal's activity dispatcher without needing a test worker.
-	import_reflect := func() interface{} {
-		// Build args as reflect.Values is done inside WithPanicRecovery itself.
-		// Instead, call via type assertion for each specific test case.
-		return fn
-	}
-	_ = import_reflect
-	return nil
-}
 
 func TestWithPanicRecovery_NormalActivity_ReturnsResult(t *testing.T) {
 	wrapped := activity.WithPanicRecovery(normalActivity).(func(context.Context, string) (string, error))
