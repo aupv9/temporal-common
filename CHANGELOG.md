@@ -8,6 +8,8 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
 
 - Saga alerting: `temporal_common_saga_compensation_stuck_total` when a
