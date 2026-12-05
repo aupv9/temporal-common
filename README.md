@@ -21,7 +21,7 @@ retryPolicy := &temporal.RetryPolicy{
     InitialInterval:    2 * time.Second,
     BackoffCoefficient: 2.0,
     MaximumInterval:    30 * time.Second,
-    NonRetryableErrorTypes: []string{"InsufficientFund", ...},
+    NonRetryableErrorTypes: []string{"ValidationFailed", ...},
 }
 ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
     ScheduleToCloseTimeout: 5 * time.Minute,
@@ -31,7 +31,7 @@ ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 })
 
 // ✅ With temporal-common — one line
-ctx = temporalcommon.WithFinancialAPIOptions(ctx)
+ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ```
 
 ---
@@ -81,7 +81,7 @@ Four production-calibrated presets cover the most common call patterns:
 
 | Preset | Use Case | Schedule | Attempts | Backoff |
 |---|---|---|---|---|
-| `WithFinancialAPIOptions` | Bank APIs, payment gateways | 5 min | 5 | 2s×2, max 30s |
+| `WithExternalAPIOptions` | Third-party / partner APIs, SaaS, external gateways | 5 min | 5 | 2s×2, max 30s |
 | `WithNotificationOptions` | Email, SMS, push — best effort | 2 min | 3 | 5s fixed |
 | `WithInternalServiceOptions` | Internal gRPC/HTTP services | 1 min | 10 | 500ms×2, max 10s |
 | `WithLongRunningOptions` | Batch jobs > 5 minutes | 24 hr | 3 | 10s×2, max 5 min |
@@ -90,7 +90,7 @@ Four production-calibrated presets cover the most common call patterns:
 func MyWorkflow(ctx workflow.Context, input Input) error {
     // Each preset sets ScheduleToClose, StartToClose, HeartbeatTimeout,
     // RetryPolicy, and NonRetryableErrorTypes — all at once.
-    finCtx  := temporalcommon.WithFinancialAPIOptions(ctx)
+    extCtx   := temporalcommon.WithExternalAPIOptions(ctx)
     notifCtx := temporalcommon.WithNotificationOptions(ctx)
     grpcCtx  := temporalcommon.WithInternalServiceOptions(ctx)
     batchCtx := temporalcommon.WithLongRunningOptions(ctx)
@@ -103,20 +103,20 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
 The `Saga` manager handles distributed saga rollback automatically:
 
 ```go
-func PaymentWorkflow(ctx workflow.Context, input PaymentInput) error {
+func ProcessRequestWorkflow(ctx workflow.Context, input RequestInput) error {
     saga := temporalcommon.NewSaga(ctx)
     defer saga.Compensate() // auto-rollback LIFO if not completed
 
-    // Step 1: debit
-    var debit DebitResult
-    if err := workflow.ExecuteActivity(ctx, DebitActivity, input).Get(ctx, &debit); err != nil {
+    // Step 1: reserve
+    var reserve ReserveResult
+    if err := workflow.ExecuteActivity(ctx, ReserveActivity, input).Get(ctx, &reserve); err != nil {
         return err
     }
-    saga.AddCompensation(ReverseDebitActivity, debit.TxID) // register rollback immediately
+    saga.AddCompensation(ReleaseActivity, reserve.ReservationID) // register rollback immediately
 
-    // Step 2: credit
-    if err := workflow.ExecuteActivity(ctx, CreditActivity, input).Get(ctx, nil); err != nil {
-        return err // ← Compensate fires: ReverseDebitActivity runs automatically
+    // Step 2: commit
+    if err := workflow.ExecuteActivity(ctx, CommitActivity, input).Get(ctx, nil); err != nil {
+        return err // ← Compensate fires: ReleaseActivity runs automatically
     }
 
     saga.Complete() // success — prevents Compensate from rolling back
@@ -124,11 +124,11 @@ func PaymentWorkflow(ctx workflow.Context, input PaymentInput) error {
 }
 ```
 
-**Pivot point** — marks where full rollback is no longer possible (e.g., after money leaves the bank):
+**Pivot point** — marks where full rollback is no longer possible (e.g., after an irreversible side effect has been committed in an external system, such as data sent to a third party):
 
 ```go
-saga.AddCompensation(ReleaseReservation, id) // before pivot — safe rollback
-saga.SetPivot()                              // funds committed externally
+saga.AddCompensation(ReleaseActivity, id) // before pivot — safe rollback
+saga.SetPivot()                           // side effect committed externally — cannot be undone
 // steps after pivot are still compensated, but failures emit CompensationError
 ```
 
@@ -136,29 +136,29 @@ saga.SetPivot()                              // funds committed externally
 
 ```go
 // Retryable — Temporal will retry per retry policy
-temporalcommon.NewRetryableError("core banking unavailable", err)
+temporalcommon.NewRetryableError("downstream service unavailable", err)
 
 // Non-retryable — business rule violation, never retry
-temporalcommon.NewBusinessError("InsufficientFund", "balance too low", err)
-// Other codes: "BorrowerBlacklisted", "LoanAlreadyDisbursed", "DuplicateTransaction"
+temporalcommon.NewBusinessError("ValidationFailed", "input failed validation", err)
+// Codes are defined by your project, e.g. "NotFound", "AlreadyProcessed", "PermissionDenied", "DuplicateRequest"
 
 // Compensation failure — requires human intervention
-temporalcommon.NewCompensationError("refund API rejected", sagaID, "RefundFee", err)
+temporalcommon.NewCompensationError("release API rejected", sagaID, "ReleaseReservation", err)
 ```
 
 ### 4. Idempotency Keys
 
 ```go
-func TransferActivity(ctx context.Context, input TransferInput) error {
+func SubmitActivity(ctx context.Context, input SubmitInput) error {
     info := activity.GetInfo(ctx)
 
     // Per-attempt key — different key each retry (use when downstream is NOT idempotent)
     key := temporalcommon.IdempotencyKey(info)
-    // → "workflow-123/transfer-act/2"
+    // → "workflow-123/submit-act/2"
 
-    // Stable key — same across retries (use when downstream IS idempotent, e.g. payment GW)
+    // Stable key — same across retries (use when downstream IS idempotent, e.g. an API that accepts an Idempotency-Key header)
     key = temporalcommon.IdempotencyKeyNoRetry(info)
-    // → "workflow-123/transfer-act"
+    // → "workflow-123/submit-act"
 }
 ```
 
@@ -170,12 +170,12 @@ Safe in-place changes to running workflows:
 func MyWorkflow(ctx workflow.Context, input Input) error {
     // Declare ALL changes at the top — before any branching
     changes := temporalcommon.NewChangeSet(ctx)
-    changes.Define("add-fraud-check-2024-03", 1)
+    changes.Define("add-validation-step-2024-03", 1)
     changes.Define("new-notify-step-2024-06", 1)
 
     // New path for new executions; old path replays correctly for existing instances
-    if changes.IsEnabled("add-fraud-check-2024-03") {
-        // run fraud check
+    if changes.IsEnabled("add-validation-step-2024-03") {
+        // run the new validation step
     }
 
     // ...
@@ -186,15 +186,15 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
 
 ```go
 approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequest{
-    ApprovalID:  loanID,
-    Description: "Approve large loan disbursement",
+    ApprovalID:  requestID,
+    Description: "Approve high-impact request",
     Timeout:     48 * time.Hour,
 })
 if err != nil {
     return err
 }
 if !approval.Approved {
-    return temporalcommon.NewBusinessError("LoanRejected", "not approved by manager", nil)
+    return temporalcommon.NewBusinessError("RequestRejected", "request was not approved", nil)
 }
 ```
 
@@ -202,7 +202,7 @@ Send the signal from outside the workflow:
 
 ```go
 client.SignalWorkflow(ctx, workflowID, runID, temporalcommon.ApprovalSignalName,
-    temporalcommon.ApprovalResult{Approved: true, ApproverID: "manager@acme.com"})
+    temporalcommon.ApprovalResult{Approved: true, ApproverID: "approver@example.com"})
 ```
 
 ---
@@ -210,19 +210,19 @@ client.SignalWorkflow(ctx, workflowID, runID, temporalcommon.ApprovalSignalName,
 ## Testing
 
 ```go
-func TestPaymentWorkflow_Compensation(t *testing.T) {
+func TestProcessRequestWorkflow_Compensation(t *testing.T) {
     env := testing.NewTestEnvironment(t)
     defer env.Cleanup()
     env.TrackCompensations()
 
-    env.MockActivity(DebitActivity).Return(DebitResult{TxID: "tx-1"}, nil)
-    env.MockActivity(CreditActivity).ReturnError(errors.New("credit service down"))
-    env.MockActivity(ReverseDebitActivity).Return(nil)
+    env.MockActivity(ReserveActivity).Return(ReserveResult{ReservationID: "rsv-1"}, nil)
+    env.MockActivity(CommitActivity).ReturnError(errors.New("downstream service down"))
+    env.MockActivity(ReleaseActivity).Return(nil)
 
-    env.ExecuteWorkflow(PaymentWorkflow, PaymentInput{Amount: 100})
+    env.ExecuteWorkflow(ProcessRequestWorkflow, RequestInput{ID: "req-1"})
 
-    env.AssertWorkflowFailed(t, "credit failed")
-    env.AssertCompensationOrder(t, ReverseDebitActivity)
+    env.AssertWorkflowFailed(t, "downstream service down")
+    env.AssertCompensationOrder(t, ReleaseActivity)
     env.AssertActivityNotCalled(t, NotifyActivity)
 }
 ```
@@ -245,7 +245,7 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
     // OpenTelemetry tracing to OTLP collector
     Tracing: observability.TracingConfig{
         OTLPEndpoint:   "otel-collector:4317",
-        ServiceName:    "loan-service",
+        ServiceName:    "my-service",
         ServiceVersion: "1.2.0",
         Insecure:       true, // false in production
     },
@@ -264,7 +264,7 @@ temporal-common/
 ├── activity/
 │   ├── errors.go             # Error taxonomy (Retryable, Business, Compensation)
 │   ├── idempotency.go        # IdempotencyKey, IdempotencyKeyNoRetry
-│   └── options.go            # Retry presets (Financial, Notification, Internal, LongRunning)
+│   └── options.go            # Retry presets (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct with safe defaults
 │   ├── engine.go             # Engine: Temporal client + worker facade
@@ -284,8 +284,8 @@ temporal-common/
 │   ├── mock.go               # Fluent MockActivity builder
 │   └── assertions.go         # AssertActivityCalled, AssertCompensationOrder
 ├── examples/
-│   ├── loan-disbursement/    # Full reference: saga + versioning + approval
-│   └── payment-saga/         # Minimal saga compensation demo
+│   ├── loan-disbursement/    # Full domain sample (lending): saga + versioning + approval
+│   └── payment-saga/         # Minimal saga compensation demo (payment domain)
 └── references/
     ├── saga-pattern.md
     ├── versioning.md
@@ -317,14 +317,14 @@ workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 if time.Now().After(deadline) { ... } // use workflow.Now(ctx)
 
 // ❌ Never let a compensation activity fail permanently
-func RefundFeeActivity(ctx context.Context, txID string) error {
-    return externalAPI.Refund(txID) // if this returns BusinessError, saga blocks forever
+func ReleaseActivity(ctx context.Context, reservationID string) error {
+    return externalAPI.Release(reservationID) // if this returns BusinessError, saga blocks forever
     // ✅ Compensation must never return non-retryable errors
 }
 
 // ❌ Never skip idempotency in activities
-func TransferActivity(ctx context.Context, input TransferInput) error {
-    return bankAPI.Transfer(input.Amount) // double transfer on retry
+func SubmitActivity(ctx context.Context, input SubmitInput) error {
+    return externalAPI.Submit(input) // duplicate submission on retry
     // ✅ Always check idempotency key first
 }
 ```

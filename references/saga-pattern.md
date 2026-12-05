@@ -26,12 +26,12 @@ Compensation: E → D → C → B → A
 
 ## Pivot Point
 
-`SetPivot()` marks the boundary after which full rollback is impossible (e.g., after real money has moved). Steps after the pivot are still compensated LIFO, but a permanent failure there emits `CompensationError` (human intervention required) rather than retrying forever.
+`SetPivot()` marks the boundary after which full rollback is impossible (e.g., after an irreversible side effect has been committed in an external system, such as data sent to a third party). Steps after the pivot are still compensated LIFO, but a permanent failure there emits `CompensationError` (human intervention required) rather than retrying forever.
 
 ```go
-saga.AddCompensation(ReleaseReservation, id)  // before pivot — safe to undo
-saga.SetPivot()                               // funds committed externally
-saga.AddCompensation(ReverseTransfer, id)     // after pivot — attempted, but may fail
+saga.AddCompensation(ReleaseActivity, id)       // before pivot — safe to undo
+saga.SetPivot()                                 // side effect committed externally
+saga.AddCompensation(RevertCommitActivity, id)  // after pivot — attempted, but may fail
 ```
 
 ## Compensation Activity Contract
@@ -58,12 +58,12 @@ This triggers human intervention via alerting on `CompensationError` type.
 env := testing.NewTestEnvironment(t)
 env.TrackCompensations()
 
-env.MockActivity(ReserveFundsActivity).Return(ReserveFundsResult{ID: "rsv-1"}, nil)
-env.MockActivity(DisbursementActivity).ReturnError(errors.New("bank down"))
-env.MockActivity(ReleaseReservationActivity).Return(nil)
+env.MockActivity(ReserveActivity).Return(ReserveResult{ReservationID: "rsv-1"}, nil)
+env.MockActivity(CommitActivity).ReturnError(errors.New("downstream service down"))
+env.MockActivity(ReleaseActivity).Return(nil)
 
-env.ExecuteWorkflow(LoanDisbursementWorkflow, input)
+env.ExecuteWorkflow(ProcessRequestWorkflow, input)
 
-env.AssertWorkflowFailed(t, "disbursement failed")
-env.AssertCompensationOrder(t, ReleaseReservationActivity)
+env.AssertWorkflowFailed(t, "downstream service down")
+env.AssertCompensationOrder(t, ReleaseActivity)
 ```

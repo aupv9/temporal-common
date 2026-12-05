@@ -17,8 +17,8 @@ import (
 //
 // Usage — wrap at registration time, not at call sites:
 //
-//	engine.RegisterActivity(activity.WithPanicRecovery(DisbursementActivity))
-//	engine.RegisterActivity(activity.WithPanicRecovery(KYCCheckActivity))
+//	engine.RegisterActivity(activity.WithPanicRecovery(ReserveActivity))
+//	engine.RegisterActivity(activity.WithPanicRecovery(ValidateInputActivity))
 //
 // The original activity function name is preserved for Temporal task routing.
 // Wrapping does not change the activity's registration name.

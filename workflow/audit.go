@@ -41,7 +41,7 @@ type AuditEntry struct {
 	// OccurredAt is the deterministic workflow time of the event.
 	OccurredAt time.Time `json:"occurredAt"`
 
-	// Step is a human-readable label, e.g. "TransferFunds" or "NotifyBorrower".
+	// Step is a human-readable label, e.g. "ReserveResource" or "NotifyRequester".
 	Step string `json:"step"`
 
 	// Outcome is "ok", "failed", "approved", "rejected", or any custom string.
@@ -98,14 +98,14 @@ func buildEntry(ctx workflow.Context, kind AuditEventKind, step, outcome string,
 
 // AuditStep records a completed workflow step.
 //
-//	temporalcommon.AuditStep(ctx, "TransferFunds", "ok", nil)
+//	temporalcommon.AuditStep(ctx, "ReserveResource", "ok", nil)
 func AuditStep(ctx workflow.Context, step, outcome string, details map[string]string) {
 	auditWriterFromCtx(ctx).Write(ctx, buildEntry(ctx, AuditKindStep, step, outcome, details))
 }
 
 // AuditApproval records a human approval decision.
 //
-//	temporalcommon.AuditApproval(ctx, "LoanApproval", result.Approved)
+//	temporalcommon.AuditApproval(ctx, "RequestApproval", result.Approved)
 func AuditApproval(ctx workflow.Context, step string, approved bool) {
 	outcome := "approved"
 	if !approved {
@@ -116,7 +116,7 @@ func AuditApproval(ctx workflow.Context, step string, approved bool) {
 
 // AuditCompensation records a saga compensation action.
 //
-//	temporalcommon.AuditCompensation(ctx, "RollbackTransfer", "ok", nil)
+//	temporalcommon.AuditCompensation(ctx, "ReleaseResource", "ok", nil)
 func AuditCompensation(ctx workflow.Context, step, outcome string, details map[string]string) {
 	auditWriterFromCtx(ctx).Write(ctx, buildEntry(ctx, AuditKindCompensation, step, outcome, details))
 }

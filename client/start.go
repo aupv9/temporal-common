@@ -34,7 +34,7 @@ type WorkflowHandle struct {
 //
 // This prevents double-execution from API retries or at-least-once delivery.
 // Use workflowID = "<entity-type>-<entity-id>" for natural deduplication,
-// e.g. "loan-disbursement-loan-123".
+// e.g. "process-request-req-123".
 func StartOrAttach(
 	ctx context.Context,
 	c client.Client,

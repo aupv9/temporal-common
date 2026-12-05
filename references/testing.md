@@ -21,44 +21,44 @@ func TestIdempotencyKey(t *testing.T) {
 ### 2. Workflow Test — TestEnvironment, cover all paths
 
 ```go
-func TestLoanDisbursement_HappyPath(t *testing.T) {
+func TestProcessRequest_HappyPath(t *testing.T) {
     env := testing.NewTestEnvironment(t)
     defer env.Cleanup()
 
-    env.MockActivity(KYCCheckActivity).Return(KYCResult{Approved: true, Score: 750}, nil)
-    env.MockActivity(ReserveFundsActivity).Return(ReserveFundsResult{ReservationID: "rsv-1"}, nil)
-    env.MockActivity(DisbursementActivity).Return(DisbursementResult{TransactionID: "tx-1"}, nil)
-    env.MockActivity(NotifyBorrowerActivity).Return(nil).Maybe()
+    env.MockActivity(ValidateInputActivity).Return(ValidationResult{Valid: true}, nil)
+    env.MockActivity(ReserveActivity).Return(ReserveResult{ReservationID: "rsv-1"}, nil)
+    env.MockActivity(CommitActivity).Return(CommitResult{ID: "cmt-1"}, nil)
+    env.MockActivity(NotifyActivity).Return(nil).Maybe()
 
-    env.ExecuteWorkflow(LoanDisbursementWorkflow, LoanDisbursementInput{
-        LoanID: "loan-1", BorrowerID: "b-1", Amount: 1000,
+    env.ExecuteWorkflow(ProcessRequestWorkflow, RequestInput{
+        RequestID: "req-1", RequesterID: "u-1",
     })
 
     env.AssertWorkflowCompleted(t)
-    env.AssertActivityCalled(t, DisbursementActivity)
+    env.AssertActivityCalled(t, CommitActivity)
 }
 ```
 
 ### 3. Failure Scenario Test — compensation, crash, duplicate
 
 ```go
-func TestLoanDisbursement_DisbursementFails_CompensatesReservation(t *testing.T) {
+func TestProcessRequest_CommitFails_ReleasesReservation(t *testing.T) {
     env := testing.NewTestEnvironment(t)
     defer env.Cleanup()
     env.TrackCompensations()
 
-    env.MockActivity(KYCCheckActivity).Return(KYCResult{Approved: true, Score: 750}, nil)
-    env.MockActivity(ReserveFundsActivity).Return(ReserveFundsResult{ReservationID: "rsv-1"}, nil)
-    env.MockActivity(DisbursementActivity).ReturnError(errors.New("bank timeout"))
-    env.MockActivity(ReleaseReservationActivity).Return(nil)
+    env.MockActivity(ValidateInputActivity).Return(ValidationResult{Valid: true}, nil)
+    env.MockActivity(ReserveActivity).Return(ReserveResult{ReservationID: "rsv-1"}, nil)
+    env.MockActivity(CommitActivity).ReturnError(errors.New("downstream timeout"))
+    env.MockActivity(ReleaseActivity).Return(nil)
 
-    env.ExecuteWorkflow(LoanDisbursementWorkflow, LoanDisbursementInput{
-        LoanID: "loan-1", BorrowerID: "b-1", Amount: 1000,
+    env.ExecuteWorkflow(ProcessRequestWorkflow, RequestInput{
+        RequestID: "req-1", RequesterID: "u-1",
     })
 
-    env.AssertWorkflowFailed(t, "disbursement failed")
-    env.AssertCompensationOrder(t, ReleaseReservationActivity)
-    env.AssertActivityNotCalled(t, NotifyBorrowerActivity)
+    env.AssertWorkflowFailed(t, "downstream timeout")
+    env.AssertCompensationOrder(t, ReleaseActivity)
+    env.AssertActivityNotCalled(t, NotifyActivity)
 }
 ```
 
@@ -70,7 +70,7 @@ Use `RegisterDelayedCallback` to inject the signal mid-workflow:
 env.RegisterDelayedCallback(func() {
     env.Env().SignalWorkflow(temporalcommon.ApprovalSignalName, temporalcommon.ApprovalResult{
         Approved:   true,
-        ApproverID: "manager@example.com",
+        ApproverID: "approver@example.com",
     })
 }, 1*time.Hour)
 ```
@@ -85,7 +85,7 @@ Because Temporal test execution is synchronous (no goroutines), the order is det
 
 - [ ] Activity returns retryable error → Temporal retries, workflow eventually succeeds
 - [ ] Activity returns business error → workflow fails immediately, no retry
-- [ ] Disbursement fails before pivot → compensation runs in LIFO order
-- [ ] Disbursement fails after pivot → compensation attempted, `CompensationError` emitted
+- [ ] A step fails before pivot → compensation runs in LIFO order
+- [ ] A step fails after pivot → compensation attempted, `CompensationError` emitted
 - [ ] Duplicate execution (same workflowID) → idempotency key prevents double-processing
 - [ ] Approval timeout → workflow returns `ApprovalResult{TimedOut: true}`

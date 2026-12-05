@@ -2,11 +2,11 @@
 name: temporal-common
 description: >
   Hướng dẫn phát triển thư viện temporal-common — Go library đóng gói Temporal workflow engine
-  thành reusable foundation cho các dự án fintech/lending. Dùng skill này khi làm việc với bất kỳ
+  thành reusable foundation, không phụ thuộc business domain. Dùng skill này khi làm việc với bất kỳ
   file nào trong repo temporal-common, thêm pattern mới (Saga, versioning, approval, retry preset),
   viết activity/workflow, implement observability, viết test, hoặc review code liên quan đến
   Temporal SDK. Trigger ngay khi user đề cập: temporal, workflow engine, saga compensation,
-  workflow versioning, activity retry, durable execution, loan workflow, hoặc bất kỳ task nào
+  workflow versioning, activity retry, durable execution, hoặc bất kỳ task nào
   trong project temporal-common.
 ---
 
@@ -37,15 +37,15 @@ temporal-common/
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
 ├── testing/          # Test environment, mock builder, assertions
 ├── examples/
-│   ├── loan-disbursement/   # Full reference implementation
-│   └── payment-saga/
+│   ├── loan-disbursement/   # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
+│   └── payment-saga/        # Ví dụ saga tối giản (domain thanh toán)
 └── references/              # Chi tiết từng pattern (xem bên dưới)
 ```
 
 **Reference files — đọc khi cần:**
 - `references/saga-pattern.md` — Saga manager internals, compensation stack, pivot point
 - `references/versioning.md` — ChangeSet API, migration strategy, cleanup guide
-- `references/retry-presets.md` — Tất cả preset definitions, NonRetryableErrors taxonomy
+- `references/retry-presets.md` — Tất cả preset definitions, default NonRetryableErrorTypes
 - `references/testing.md` — TestEnvironment API, mock patterns, assertion helpers
 - `references/observability.md` — Metrics list, tracing spans, log fields chuẩn
 
@@ -68,7 +68,7 @@ ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 })
 
 // ✅ Người dùng chỉ cần
-ctx = temporalcommon.WithFinancialAPIOptions(ctx)
+ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ```
 
 ### 2. Mọi default đều production-safe
@@ -108,8 +108,8 @@ temporalcommon.NewRetryableError("message", cause)
 
 // Non-retryable — business logic violations
 temporalcommon.NewBusinessError("ErrorCode", "message", cause)
-// ErrorCode examples: "InsufficientFund", "BorrowerBlacklisted",
-//                     "LoanAlreadyDisbursed", "DuplicateTransaction"
+// ErrorCode do project tự định nghĩa, ví dụ: "ValidationFailed", "NotFound",
+//   "AlreadyProcessed", "PermissionDenied", "DuplicateRequest"
 
 // Compensation failure — cần human intervention
 temporalcommon.NewCompensationError("message", sagaID, step, cause)
@@ -170,7 +170,7 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
 ### Thêm Retry Preset mới
 1. Đọc `references/retry-presets.md` để hiểu taxonomy hiện tại
 2. Thêm vào `activity/options.go`
-3. Thêm NonRetryableErrors tương ứng vào `activity/errors.go`
+3. KHÔNG thêm business error code của domain cụ thể vào preset — default NonRetryableErrorTypes chỉ chứa type nội bộ của library (`CompensationError`)
 4. Viết test trong `activity/options_test.go`
 5. Cập nhật `references/retry-presets.md`
 
@@ -213,14 +213,15 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
 env := temporalcommon.NewTestEnvironment(t)
 defer env.Cleanup()
 
-env.MockActivity(DebitFeeActivity).Return(result, nil)
-env.MockActivity(CoreBankingActivity).Return(nil, errors.New("timeout"))
+env.MockActivity(ReserveActivity).Return(result, nil)
+env.MockActivity(CommitActivity).ReturnError(errors.New("timeout"))
+env.MockActivity(ReleaseActivity).Return(nil)
 
-env.ExecuteWorkflow(LoanDisbursementWorkflow, input)
+env.ExecuteWorkflow(ProcessRequestWorkflow, input)
 
-env.AssertActivityCalled(t, RefundFeeActivity)
+env.AssertActivityCalled(t, ReleaseActivity)
 env.AssertActivityNotCalled(t, NotifyActivity)
-env.AssertCompensationOrder(t, ReleaseReservation, RefundFee)
+env.AssertCompensationOrder(t, ReleaseActivity)
 ```
 
 ---
@@ -263,14 +264,14 @@ err = workflow.ExecuteActivity(...).Get(ctx, nil)
 return err // ✅ OK — nhưng phải comment rõ "no compensation past pivot"
 
 // ❌ Không viết compensation step có thể fail permanently
-func RefundFeeActivity(ctx context.Context, txID string) error {
-    return externalAPI.Refund(txID) // nếu fail → saga stuck forever
+func ReleaseActivity(ctx context.Context, reservationID string) error {
+    return externalAPI.Release(reservationID) // nếu fail → saga stuck forever
     // ✅ Phải: retry với backoff, hoặc queue sang DLQ + alert
 }
 
 // ❌ Không bỏ qua idempotency trong activity
-func TransferActivity(ctx context.Context, input TransferInput) error {
-    return bankAPI.Transfer(input.Amount) // double transfer nếu retry
+func SubmitActivity(ctx context.Context, input SubmitInput) error {
+    return externalAPI.Submit(input) // submit trùng lặp nếu retry
     // ✅ Phải: check idempotency key trước
 }
 ```
@@ -286,7 +287,7 @@ import temporalcommon "github.com/yourorg/temporal-common"
 engine, _ := temporalcommon.New(temporalcommon.Config{...})
 
 // Retry presets
-temporalcommon.WithFinancialAPIOptions(ctx)   // external bank, payment GW
+temporalcommon.WithExternalAPIOptions(ctx)    // third-party / partner APIs, SaaS
 temporalcommon.WithNotificationOptions(ctx)   // email, SMS, push — best effort
 temporalcommon.WithInternalServiceOptions(ctx) // gRPC internal services
 temporalcommon.WithLongRunningOptions(ctx)    // jobs > 5 minutes

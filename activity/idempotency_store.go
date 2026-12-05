@@ -38,11 +38,11 @@ const DefaultTTL = 7 * 24 * time.Hour // 7 days
 //
 // Usage inside an activity:
 //
-//	func TransferActivity(ctx context.Context, input TransferInput) (TransferResult, error) {
+//	func SubmitActivity(ctx context.Context, input SubmitInput) (SubmitResult, error) {
 //	    key := temporalcommon.IdempotencyKeyNoRetry(activity.GetInfo(ctx))
-//	    var result TransferResult
+//	    var result SubmitResult
 //	    err := activity.ExecuteIdempotent(ctx, store, key, &result, func() error {
-//	        r, err := bankAPI.Transfer(input)
+//	        r, err := externalAPI.Submit(input)
 //	        if err != nil { return err }
 //	        result = r
 //	        return nil
@@ -207,7 +207,7 @@ type RedisIdempotencyStore struct {
 }
 
 // NewRedisIdempotencyStore creates a Redis-backed store.
-// keyPrefix namespaces keys, e.g. "loan-service" → "loan-service:idem:{key}".
+// keyPrefix namespaces keys, e.g. "my-service" → "my-service:idem:{key}".
 func NewRedisIdempotencyStore(client RedisClient, keyPrefix string) *RedisIdempotencyStore {
 	return &RedisIdempotencyStore{client: client, keyPrefix: keyPrefix}
 }

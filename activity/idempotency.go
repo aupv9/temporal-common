@@ -28,7 +28,7 @@ func IdempotencyKey(info activity.Info) string {
 //
 // Use when the downstream system IS idempotent and deduplicates by key —
 // retries should reuse the same key so the system returns the cached result.
-// Example: payment gateways that accept an idempotency-key header.
+// Example: external APIs that accept an idempotency-key header.
 func IdempotencyKeyNoRetry(info activity.Info) string {
 	return fmt.Sprintf("%s/%s",
 		info.WorkflowExecution.ID,

@@ -21,7 +21,7 @@ import (
 func forwardStepActivity(_ context.Context) error    { return nil }
 func compensationOKActivity(_ context.Context) error { return nil }
 func compensationFailActivity(_ context.Context) error {
-	return errors.New("refund API permanently down")
+	return errors.New("release API permanently down")
 }
 func dlqSinkActivity(_ context.Context, _ workflow.CompensationFailureEvent) error { return nil }
 
@@ -110,7 +110,7 @@ func TestSaga_DLQHandler_CalledOnCompensationFailure(t *testing.T) {
 	defer env.Cleanup()
 
 	env.MockActivity(forwardStepActivity).Return(nil)
-	env.MockActivity(compensationFailActivity).ReturnError(errors.New("refund API down"))
+	env.MockActivity(compensationFailActivity).ReturnError(errors.New("release API down"))
 	env.MockActivity(dlqSinkActivity).Return(nil)
 
 	env.ExecuteWorkflow(sagaDLQWorkflow)
@@ -141,7 +141,7 @@ func TestSaga_DLQHandler_CalledForEachFailedStep(t *testing.T) {
 
 	env.MockActivity(forwardStepActivity).Return(nil)
 	// Both compensation steps fail — DLQ sink should be called twice.
-	env.MockActivity(compensationFailActivity).ReturnError(errors.New("refund down")).Times(2)
+	env.MockActivity(compensationFailActivity).ReturnError(errors.New("release down")).Times(2)
 	env.MockActivity(dlqSinkActivity).Return(nil).Times(2)
 
 	env.ExecuteWorkflow(sagaMultiFailWorkflow)
@@ -179,7 +179,7 @@ func TestSaga_DLQHandler_EventFieldsCorrect(t *testing.T) {
 	defer env.Cleanup()
 
 	env.MockActivity(forwardStepActivity).Return(nil)
-	env.MockActivity(compensationFailActivity).ReturnError(errors.New("bank API down"))
+	env.MockActivity(compensationFailActivity).ReturnError(errors.New("external API down"))
 	env.MockActivity(dlqSinkActivity).RunFn(func(_ context.Context, evt workflow.CompensationFailureEvent) error {
 		capturedEvent = evt
 		called.Store(true)
@@ -191,7 +191,7 @@ func TestSaga_DLQHandler_EventFieldsCorrect(t *testing.T) {
 	require.True(t, called.Load(), "DLQ sink must have been called")
 	assert.NotEmpty(t, capturedEvent.SagaID, "SagaID must be set")
 	assert.NotEmpty(t, capturedEvent.StepName, "StepName must be set")
-	assert.Contains(t, capturedEvent.ErrorMessage, "bank API down", "ErrorMessage must contain original error")
+	assert.Contains(t, capturedEvent.ErrorMessage, "external API down", "ErrorMessage must contain original error")
 	assert.False(t, capturedEvent.OccurredAt.IsZero(), "OccurredAt must be set")
 }
 

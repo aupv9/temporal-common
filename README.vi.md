@@ -21,7 +21,7 @@ retryPolicy := &temporal.RetryPolicy{
     InitialInterval:    2 * time.Second,
     BackoffCoefficient: 2.0,
     MaximumInterval:    30 * time.Second,
-    NonRetryableErrorTypes: []string{"InsufficientFund", ...},
+    NonRetryableErrorTypes: []string{"ValidationFailed", ...},
 }
 ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
     ScheduleToCloseTimeout: 5 * time.Minute,
@@ -31,7 +31,7 @@ ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 })
 
 // ✅ Với temporal-common — một dòng
-ctx = temporalcommon.WithFinancialAPIOptions(ctx)
+ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ```
 
 ---
@@ -81,7 +81,7 @@ Bốn preset được cấu hình sẵn cho các pattern gọi phổ biến nh�
 
 | Preset | Dùng cho | Schedule | Số lần retry | Backoff |
 |---|---|---|---|---|
-| `WithFinancialAPIOptions` | Bank API, payment gateway | 5 phút | 5 | 2s×2, tối đa 30s |
+| `WithExternalAPIOptions` | API bên thứ ba / đối tác, SaaS, gateway bên ngoài | 5 phút | 5 | 2s×2, tối đa 30s |
 | `WithNotificationOptions` | Email, SMS, push — best effort | 2 phút | 3 | 5s cố định |
 | `WithInternalServiceOptions` | gRPC/HTTP nội bộ | 1 phút | 10 | 500ms×2, tối đa 10s |
 | `WithLongRunningOptions` | Batch job > 5 phút | 24 giờ | 3 | 10s×2, tối đa 5 phút |
@@ -90,7 +90,7 @@ Bốn preset được cấu hình sẵn cho các pattern gọi phổ biến nh�
 func MyWorkflow(ctx workflow.Context, input Input) error {
     // Mỗi preset tự động set ScheduleToClose, StartToClose, HeartbeatTimeout,
     // RetryPolicy, và NonRetryableErrorTypes — tất cả trong một lần gọi.
-    finCtx   := temporalcommon.WithFinancialAPIOptions(ctx)
+    extCtx   := temporalcommon.WithExternalAPIOptions(ctx)
     notifCtx := temporalcommon.WithNotificationOptions(ctx)
     grpcCtx  := temporalcommon.WithInternalServiceOptions(ctx)
     batchCtx := temporalcommon.WithLongRunningOptions(ctx)
@@ -103,20 +103,20 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
 `Saga` manager xử lý distributed saga rollback tự động theo thứ tự LIFO:
 
 ```go
-func PaymentWorkflow(ctx workflow.Context, input PaymentInput) error {
+func ProcessRequestWorkflow(ctx workflow.Context, input RequestInput) error {
     saga := temporalcommon.NewSaga(ctx)
     defer saga.Compensate() // tự động rollback LIFO nếu chưa Complete
 
-    // Bước 1: trừ tiền
-    var debit DebitResult
-    if err := workflow.ExecuteActivity(ctx, DebitActivity, input).Get(ctx, &debit); err != nil {
+    // Bước 1: giữ chỗ (reserve) tài nguyên
+    var reserve ReserveResult
+    if err := workflow.ExecuteActivity(ctx, ReserveActivity, input).Get(ctx, &reserve); err != nil {
         return err
     }
-    saga.AddCompensation(ReverseDebitActivity, debit.TxID) // đăng ký rollback ngay sau khi thành công
+    saga.AddCompensation(ReleaseActivity, reserve.ReservationID) // đăng ký rollback ngay sau khi thành công
 
-    // Bước 2: cộng tiền
-    if err := workflow.ExecuteActivity(ctx, CreditActivity, input).Get(ctx, nil); err != nil {
-        return err // ← Compensate tự động chạy: ReverseDebitActivity được gọi
+    // Bước 2: commit
+    if err := workflow.ExecuteActivity(ctx, CommitActivity, input).Get(ctx, nil); err != nil {
+        return err // ← Compensate tự động chạy: ReleaseActivity được gọi
     }
 
     saga.Complete() // thành công — ngăn Compensate rollback
@@ -124,11 +124,11 @@ func PaymentWorkflow(ctx workflow.Context, input PaymentInput) error {
 }
 ```
 
-**Pivot point** — đánh dấu điểm không thể rollback hoàn toàn (ví dụ: sau khi tiền đã rời ngân hàng):
+**Pivot point** — đánh dấu điểm không thể rollback hoàn toàn (ví dụ: sau khi một side effect không thể đảo ngược đã được commit ở hệ thống bên ngoài, như dữ liệu đã gửi cho bên thứ ba):
 
 ```go
-saga.AddCompensation(ReleaseReservation, id) // trước pivot — rollback được
-saga.SetPivot()                              // tiền đã chuyển đi bên ngoài
+saga.AddCompensation(ReleaseActivity, id) // trước pivot — rollback được
+saga.SetPivot()                           // side effect đã commit ra bên ngoài — không thể hoàn tác
 // các bước sau pivot vẫn được compensate, nhưng nếu thất bại thì phát ra CompensationError
 ```
 
@@ -136,31 +136,31 @@ saga.SetPivot()                              // tiền đã chuyển đi bên ng
 
 ```go
 // Retryable — Temporal sẽ retry theo retry policy
-temporalcommon.NewRetryableError("core banking không khả dụng", err)
+temporalcommon.NewRetryableError("downstream service không khả dụng", err)
 
 // Non-retryable — vi phạm business rule, không bao giờ retry
-temporalcommon.NewBusinessError("InsufficientFund", "số dư không đủ", err)
-// Các code khác: "BorrowerBlacklisted", "LoanAlreadyDisbursed", "DuplicateTransaction"
+temporalcommon.NewBusinessError("ValidationFailed", "dữ liệu đầu vào không hợp lệ", err)
+// Code do project tự định nghĩa, ví dụ: "NotFound", "AlreadyProcessed", "PermissionDenied", "DuplicateRequest"
 
 // Lỗi compensation — cần con người xử lý
-temporalcommon.NewCompensationError("refund API từ chối", sagaID, "RefundFee", err)
+temporalcommon.NewCompensationError("release API từ chối", sagaID, "ReleaseReservation", err)
 ```
 
 ### 4. Idempotency Key
 
 ```go
-func TransferActivity(ctx context.Context, input TransferInput) error {
+func SubmitActivity(ctx context.Context, input SubmitInput) error {
     info := activity.GetInfo(ctx)
 
     // Key theo từng lần retry — key khác nhau mỗi lần retry
     // (dùng khi downstream KHÔNG idempotent)
     key := temporalcommon.IdempotencyKey(info)
-    // → "workflow-123/transfer-act/2"
+    // → "workflow-123/submit-act/2"
 
     // Key ổn định — giống nhau qua các lần retry
-    // (dùng khi downstream CÓ idempotent, ví dụ: payment gateway)
+    // (dùng khi downstream CÓ idempotent, ví dụ: API nhận header Idempotency-Key)
     key = temporalcommon.IdempotencyKeyNoRetry(info)
-    // → "workflow-123/transfer-act"
+    // → "workflow-123/submit-act"
 }
 ```
 
@@ -172,12 +172,12 @@ Thay đổi workflow đang có running instances một cách an toàn:
 func MyWorkflow(ctx workflow.Context, input Input) error {
     // Khai báo TẤT CẢ changes ở đầu workflow — trước mọi branching
     changes := temporalcommon.NewChangeSet(ctx)
-    changes.Define("add-fraud-check-2024-03", 1)
+    changes.Define("add-validation-step-2024-03", 1)
     changes.Define("new-notify-step-2024-06", 1)
 
     // Đường mới cho execution mới; instance cũ replay đúng theo path cũ
-    if changes.IsEnabled("add-fraud-check-2024-03") {
-        // chạy fraud check
+    if changes.IsEnabled("add-validation-step-2024-03") {
+        // chạy bước validation mới
     }
 }
 ```
@@ -188,15 +188,15 @@ Tạm dừng workflow chờ người duyệt:
 
 ```go
 approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequest{
-    ApprovalID:  loanID,
-    Description: "Duyệt giải ngân khoản vay lớn",
+    ApprovalID:  requestID,
+    Description: "Duyệt yêu cầu có tác động lớn",
     Timeout:     48 * time.Hour,
 })
 if err != nil {
     return err
 }
 if !approval.Approved {
-    return temporalcommon.NewBusinessError("LoanRejected", "khoản vay không được duyệt", nil)
+    return temporalcommon.NewBusinessError("RequestRejected", "yêu cầu không được duyệt", nil)
 }
 ```
 
@@ -204,7 +204,7 @@ Gửi signal từ bên ngoài workflow:
 
 ```go
 client.SignalWorkflow(ctx, workflowID, runID, temporalcommon.ApprovalSignalName,
-    temporalcommon.ApprovalResult{Approved: true, ApproverID: "manager@acme.com"})
+    temporalcommon.ApprovalResult{Approved: true, ApproverID: "approver@example.com"})
 ```
 
 ---
@@ -212,19 +212,19 @@ client.SignalWorkflow(ctx, workflowID, runID, temporalcommon.ApprovalSignalName,
 ## Testing
 
 ```go
-func TestPaymentWorkflow_Compensation(t *testing.T) {
+func TestProcessRequestWorkflow_Compensation(t *testing.T) {
     env := testing.NewTestEnvironment(t)
     defer env.Cleanup()
     env.TrackCompensations()
 
-    env.MockActivity(DebitActivity).Return(DebitResult{TxID: "tx-1"}, nil)
-    env.MockActivity(CreditActivity).ReturnError(errors.New("credit service down"))
-    env.MockActivity(ReverseDebitActivity).Return(nil)
+    env.MockActivity(ReserveActivity).Return(ReserveResult{ReservationID: "rsv-1"}, nil)
+    env.MockActivity(CommitActivity).ReturnError(errors.New("downstream service down"))
+    env.MockActivity(ReleaseActivity).Return(nil)
 
-    env.ExecuteWorkflow(PaymentWorkflow, PaymentInput{Amount: 100})
+    env.ExecuteWorkflow(ProcessRequestWorkflow, RequestInput{ID: "req-1"})
 
-    env.AssertWorkflowFailed(t, "credit failed")
-    env.AssertCompensationOrder(t, ReverseDebitActivity) // đảm bảo rollback đúng thứ tự
+    env.AssertWorkflowFailed(t, "downstream service down")
+    env.AssertCompensationOrder(t, ReleaseActivity) // đảm bảo rollback đúng thứ tự
     env.AssertActivityNotCalled(t, NotifyActivity)
 }
 ```
@@ -243,7 +243,7 @@ func TestPaymentWorkflow_Compensation(t *testing.T) {
 env.RegisterDelayedCallback(func() {
     env.Env().SignalWorkflow(temporalcommon.ApprovalSignalName, temporalcommon.ApprovalResult{
         Approved:   true,
-        ApproverID: "manager@acme.com",
+        ApproverID: "approver@example.com",
     })
 }, 1*time.Hour)
 ```
@@ -260,7 +260,7 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
     // OpenTelemetry tracing — gửi đến OTLP collector
     Tracing: observability.TracingConfig{
         OTLPEndpoint:   "otel-collector:4317",
-        ServiceName:    "loan-service",
+        ServiceName:    "my-service",
         ServiceVersion: "1.2.0",
         Insecure:       true, // false trong production
     },
@@ -291,7 +291,7 @@ temporal-common/
 ├── activity/
 │   ├── errors.go             # Error taxonomy (Retryable, Business, Compensation)
 │   ├── idempotency.go        # IdempotencyKey, IdempotencyKeyNoRetry
-│   └── options.go            # Retry preset (Financial, Notification, Internal, LongRunning)
+│   └── options.go            # Retry preset (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct với default an toàn
 │   ├── engine.go             # Engine: facade cho Temporal client + worker
@@ -311,8 +311,8 @@ temporal-common/
 │   ├── mock.go               # Fluent MockActivity builder
 │   └── assertions.go         # AssertActivityCalled, AssertCompensationOrder
 ├── examples/
-│   ├── loan-disbursement/    # Reference đầy đủ: saga + versioning + approval
-│   └── payment-saga/         # Demo saga compensation tối giản
+│   ├── loan-disbursement/    # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
+│   └── payment-saga/         # Demo saga compensation tối giản (domain thanh toán)
 └── references/
     ├── saga-pattern.md       # Chi tiết Saga manager
     ├── versioning.md         # ChangeSet API, naming convention, cleanup
@@ -391,16 +391,16 @@ workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 if time.Now().After(deadline) { ... } // dùng workflow.Now(ctx)
 
 // ❌ Compensation activity không được phép fail vĩnh viễn
-func RefundFeeActivity(ctx context.Context, txID string) error {
-    return externalAPI.Refund(txID)
+func ReleaseActivity(ctx context.Context, reservationID string) error {
+    return externalAPI.Release(reservationID)
     // Nếu trả về BusinessError → saga bị kẹt mãi mãi
     // ✅ Compensation KHÔNG BAO GIỜ trả về non-retryable error
 }
 
 // ❌ Bỏ qua idempotency trong activity
-func TransferActivity(ctx context.Context, input TransferInput) error {
-    return bankAPI.Transfer(input.Amount)
-    // Double transfer khi retry
+func SubmitActivity(ctx context.Context, input SubmitInput) error {
+    return externalAPI.Submit(input)
+    // Submit trùng lặp khi retry
     // ✅ Luôn check idempotency key trước khi thực thi
 }
 

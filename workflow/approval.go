@@ -11,7 +11,7 @@ const approvalSignalName = "approval-signal"
 
 // ApprovalRequest describes a human approval gate inside a workflow.
 type ApprovalRequest struct {
-	// ApprovalID is the unique identifier for this approval (e.g. loan ID, order ID).
+	// ApprovalID is the unique identifier for this approval (e.g. the request or entity ID).
 	ApprovalID string
 
 	// Description is a human-readable label shown in approval UIs.

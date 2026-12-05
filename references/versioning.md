@@ -8,10 +8,10 @@ When modifying a workflow that has **running instances**, always use `GetVersion
 
 ```go
 changes := temporalcommon.NewChangeSet(ctx)
-changes.Define("add-fraud-check-2024-03", 1)   // must be at top of workflow
+changes.Define("add-validation-step-2024-03", 1)   // must be at top of workflow
 changes.Define("new-notify-step-2024-06", 1)   // before any branching
 
-if changes.IsEnabled("add-fraud-check-2024-03") {
+if changes.IsEnabled("add-validation-step-2024-03") {
     // new path for new executions
 }
 // old path for existing running instances (DefaultVersion)
@@ -22,9 +22,9 @@ if changes.IsEnabled("add-fraud-check-2024-03") {
 Format: `{description}-{YYYY-MM}`
 
 Examples:
-- `add-kyc-score-check-2024-01`
+- `add-input-validation-2024-01`
 - `replace-sms-with-push-2024-06`
-- `remove-legacy-fee-step-2025-01`
+- `remove-legacy-sync-step-2025-01`
 
 Rules:
 - Must be globally unique within a workflow type
@@ -54,9 +54,9 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
 For changes that need intermediate versions:
 
 ```go
-changes.Define("refactor-payment-step", 2)
+changes.Define("refactor-commit-step", 2)
 
-switch changes.Version("refactor-payment-step") {
+switch changes.Version("refactor-commit-step") {
 case workflow.DefaultVersion:
     // original code path
 case 1:
@@ -78,7 +78,7 @@ Once all old instances with `DefaultVersion` have drained:
 
 ## When to Create a New Workflow Type Instead
 
-Prefer a new workflow type (e.g. `LoanDisbursementWorkflowV2`) when:
+Prefer a new workflow type (e.g. `ProcessRequestWorkflowV2`) when:
 - More than 3 active version branches exist in the workflow
 - The new flow is fundamentally different (different saga shape)
 - The migration would require more than 5 `GetVersion` calls

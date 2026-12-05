@@ -44,9 +44,9 @@ type ParallelResult struct {
 // Example:
 //
 //	results, err := workflow.ExecuteParallel(ctx, []workflow.ActivityCall{
-//	    {Fn: CheckKYCActivity,      Args: []interface{}{kycInput},  ResultPtr: &kycResult},
-//	    {Fn: CheckCreditActivity,   Args: []interface{}{creditInput}, ResultPtr: &creditResult},
-//	    {Fn: CheckBlacklistActivity, Args: []interface{}{blInput}},
+//	    {Fn: ValidateInputActivity,   Args: []interface{}{input},      ResultPtr: &validation},
+//	    {Fn: CheckQuotaActivity,      Args: []interface{}{quotaInput}, ResultPtr: &quota},
+//	    {Fn: CheckPermissionActivity, Args: []interface{}{permInput}},
 //	})
 //	if err != nil {
 //	    return err // at least one activity failed

@@ -13,7 +13,7 @@ const QueryCurrentState = "temporal-common.current-state"
 // WorkflowStateSnapshot is the serialisable snapshot returned by the
 // QueryCurrentState query handler.
 type WorkflowStateSnapshot struct {
-	// Stage is the current business stage (e.g. "INIT", "DISBURSING", "COMPLETED").
+	// Stage is the current business stage (e.g. "INIT", "PROCESSING", "COMPLETED").
 	Stage string `json:"stage"`
 
 	// StartedAt is the workflow.Now(ctx) time when NewWorkflowState was called.
@@ -35,14 +35,14 @@ type WorkflowStateSnapshot struct {
 //	state := temporalcommon.NewWorkflowState(ctx)
 //	state.SetStage("INIT")
 //
-//	// … after KYC check:
-//	state.SetStage("KYC_DONE")
-//	state.SetMeta("kycScore", "750")
+//	// … after validation:
+//	state.SetStage("VALIDATED")
+//	state.SetMeta("itemCount", "42")
 //
 //	// Query from outside the workflow:
 //	resp, _ := temporalClient.QueryWorkflow(ctx, wfID, "", temporalcommon.QueryCurrentState)
 //	var snap temporalcommon.WorkflowStateSnapshot
-//	resp.Get(&snap) // → {Stage:"KYC_DONE", Meta:{"kycScore":"750"}, ...}
+//	resp.Get(&snap) // → {Stage:"VALIDATED", Meta:{"itemCount":"42"}, ...}
 type WorkflowState struct {
 	ctx      workflow.Context
 	snapshot WorkflowStateSnapshot
@@ -79,7 +79,7 @@ func NewWorkflowState(ctx workflow.Context) *WorkflowState {
 
 // SetStage updates the current business stage and records the update time.
 // stage should be an uppercase constant meaningful to your domain,
-// e.g. "AWAITING_APPROVAL", "DISBURSING", "COMPLETED", "FAILED".
+// e.g. "AWAITING_APPROVAL", "PROCESSING", "COMPLETED", "FAILED".
 func (ws *WorkflowState) SetStage(stage string) {
 	ws.snapshot.Stage = stage
 	ws.snapshot.UpdatedAt = workflow.Now(ws.ctx)

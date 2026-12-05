@@ -73,7 +73,7 @@ func NewActivityDLQHandler(activityFn interface{}) *ActivityDLQHandler {
 }
 
 // NewActivityDLQHandlerWithOptions is like NewActivityDLQHandler but lets the
-// caller supply a custom activity options function (e.g. WithFinancialAPIOptions).
+// caller supply a custom activity options function (e.g. WithExternalAPIOptions).
 func NewActivityDLQHandlerWithOptions(
 	activityFn interface{},
 	optionsFn func(workflow.Context) workflow.Context,

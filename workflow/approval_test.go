@@ -44,8 +44,8 @@ func TestWaitForApproval_Approved(t *testing.T) {
 	defer env.Cleanup()
 
 	req := workflow.ApprovalRequest{
-		ApprovalID:  "loan-123",
-		Description: "Approve large loan",
+		ApprovalID:  "req-123",
+		Description: "Approve high-impact request",
 		Timeout:     48 * time.Hour,
 	}
 
@@ -53,7 +53,7 @@ func TestWaitForApproval_Approved(t *testing.T) {
 	env.RegisterDelayedCallback(func() {
 		env.Env().SignalWorkflow(workflow.ApprovalSignalName, workflow.ApprovalResult{
 			Approved:   true,
-			ApproverID: "manager@acme.com",
+			ApproverID: "approver@example.com",
 			Comment:    "looks good",
 		})
 	}, time.Hour)
@@ -63,7 +63,7 @@ func TestWaitForApproval_Approved(t *testing.T) {
 	var result approvalWorkflowResult
 	require.NoError(t, env.GetResult(&result))
 	assert.True(t, result.Approved)
-	assert.Equal(t, "manager@acme.com", result.ApproverID)
+	assert.Equal(t, "approver@example.com", result.ApproverID)
 	assert.Equal(t, "looks good", result.Comment)
 	assert.False(t, result.TimedOut)
 }
@@ -73,14 +73,14 @@ func TestWaitForApproval_Rejected(t *testing.T) {
 	defer env.Cleanup()
 
 	req := workflow.ApprovalRequest{
-		ApprovalID: "loan-456",
+		ApprovalID: "req-456",
 		Timeout:    48 * time.Hour,
 	}
 
 	env.RegisterDelayedCallback(func() {
 		env.Env().SignalWorkflow(workflow.ApprovalSignalName, workflow.ApprovalResult{
 			Approved:   false,
-			ApproverID: "manager@acme.com",
+			ApproverID: "approver@example.com",
 			Comment:    "risk too high",
 		})
 	}, 2*time.Hour)
@@ -100,7 +100,7 @@ func TestWaitForApproval_Timeout(t *testing.T) {
 
 	// Timeout set to 1 hour; no signal sent → timeout fires.
 	req := workflow.ApprovalRequest{
-		ApprovalID: "loan-789",
+		ApprovalID: "req-789",
 		Timeout:    time.Hour,
 	}
 
@@ -132,7 +132,7 @@ func TestWaitForApproval_MissingApprovalID_ReturnsError(t *testing.T) {
 func TestWaitForApproval_ZeroTimeout_ReturnsError(t *testing.T) {
 	badTimeoutWorkflow := func(ctx goworkflow.Context) error {
 		_, err := workflow.WaitForApproval(ctx, workflow.ApprovalRequest{
-			ApprovalID: "loan-000",
+			ApprovalID: "req-000",
 			Timeout:    0, // invalid
 		})
 		return err
@@ -151,7 +151,7 @@ func TestWaitForApproval_SignalBeforeTimeout(t *testing.T) {
 	defer env.Cleanup()
 
 	req := workflow.ApprovalRequest{
-		ApprovalID: "loan-early",
+		ApprovalID: "req-early",
 		Timeout:    24 * time.Hour,
 	}
 

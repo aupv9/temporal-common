@@ -6,32 +6,34 @@ All presets are defined in `activity/options.go`. Never define `ActivityOptions`
 
 | Preset | ScheduleToClose | StartToClose | Heartbeat | MaxAttempts | InitialInterval | Backoff |
 |---|---|---|---|---|---|---|
-| `WithFinancialAPIOptions` | 5 min | 2 min | 30s | 5 | 2s | ×2, max 30s |
+| `WithExternalAPIOptions` | 5 min | 2 min | 30s | 5 | 2s | ×2, max 30s |
 | `WithNotificationOptions` | 2 min | 1 min | — | 3 | 5s | ×1 (fixed) |
 | `WithInternalServiceOptions` | 1 min | 30s | — | 10 | 500ms | ×2, max 10s |
 | `WithLongRunningOptions` | 24 hr | 23 hr | 60s | 3 | 10s | ×2, max 5 min |
 
-## Non-Retryable Error Codes
+> `WithFinancialAPIOptions` is a deprecated alias of `WithExternalAPIOptions`, kept only for backward compatibility. Use the new name.
 
-All presets treat these error types as non-retryable (Temporal will not retry):
+## Non-Retryable Error Types
+
+Presets are domain-agnostic — they do not hardcode any business error codes. The only default non-retryable type is the library's own:
 
 ```
-InsufficientFund
-BorrowerBlacklisted
-LoanAlreadyDisbursed
-DuplicateTransaction
-InvalidLoanAmount
-ExpiredOffer
 CompensationError
 ```
 
-To add a new business error code:
-1. Add the constructor in `activity/errors.go` using `NewBusinessError("YourCode", ...)`
-2. Add the code string to `businessErrorCodes` in `activity/options.go`
+Business error codes belong to each consuming project. Errors created with `NewBusinessError(code, ...)` are already non-retryable: Temporal marks them with the `NonRetryable` flag and never retries them, whatever the preset's retry policy says. You do not need to register your codes anywhere.
+
+If a project returns a typed **retryable** `ApplicationError` (one not created via `NewBusinessError`) and wants it not to be retried, build custom options and append the type:
+
+```go
+ctx = temporalcommon.NewOptionsBuilder().
+    AddNonRetryableErrors("UpstreamRejected").
+    Apply(ctx)
+```
 
 ## Preset Selection Guide
 
-- **External bank / payment gateway** → `WithFinancialAPIOptions` (moderate retry, heartbeat required)
+- **Third-party / partner API, SaaS provider, external gateway** → `WithExternalAPIOptions` (moderate retry, heartbeat required)
 - **Email / SMS / push** → `WithNotificationOptions` (best-effort, never block saga)
 - **Internal gRPC / HTTP service** → `WithInternalServiceOptions` (aggressive retry, fast recovery)
 - **Batch jobs / data exports** → `WithLongRunningOptions` (heartbeat required, rare retry)

@@ -17,7 +17,7 @@ import (
 //	    WithScheduleToClose(10 * time.Minute).
 //	    WithMaxAttempts(7).
 //	    WithHeartbeat(45 * time.Second).
-//	    WithNonRetryableErrors("InsufficientFund", "BorrowerBlacklisted").
+//	    AddNonRetryableErrors("QuotaExceeded").
 //	    Apply(ctx)
 type OptionsBuilder struct {
 	scheduleToClose time.Duration
@@ -40,7 +40,7 @@ func NewOptionsBuilder() *OptionsBuilder {
 		initialInterval: 2 * time.Second,
 		maxInterval:     30 * time.Second,
 		backoff:         2.0,
-		nonRetryable:    businessErrorCodes,
+		nonRetryable:    defaultNonRetryableErrorTypes(),
 	}
 }
 
@@ -93,15 +93,17 @@ func (b *OptionsBuilder) WithBackoffCoefficient(c float64) *OptionsBuilder {
 }
 
 // WithNonRetryableErrors replaces the default non-retryable error type list.
-// Pass the errType strings used in NewBusinessError (the `code` argument).
-// The default list covers all built-in business error codes.
+// Pass Temporal error type strings. Errors from NewBusinessError do not need to be
+// listed — they are already non-retryable. The default list contains only the
+// library's own error types (CompensationError).
 func (b *OptionsBuilder) WithNonRetryableErrors(codes ...string) *OptionsBuilder {
 	b.nonRetryable = codes
 	return b
 }
 
-// AddNonRetryableErrors appends error codes to the existing non-retryable list
-// without replacing the built-in defaults.
+// AddNonRetryableErrors appends error types to the existing non-retryable list
+// without replacing the library defaults. Use it for typed retryable errors your
+// project wants this activity to stop retrying.
 func (b *OptionsBuilder) AddNonRetryableErrors(codes ...string) *OptionsBuilder {
 	b.nonRetryable = append(b.nonRetryable, codes...)
 	return b

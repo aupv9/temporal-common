@@ -42,17 +42,17 @@ func PaymentSagaWorkflow(ctx workflow.Context, input PaymentInput) error {
 	saga := temporalcommon.NewSaga(ctx)
 	defer saga.Compensate()
 
-	finCtx := temporalcommon.WithFinancialAPIOptions(ctx)
+	extCtx := temporalcommon.WithExternalAPIOptions(ctx)
 
 	// Step 1: Debit sender.
 	var debit DebitResult
-	if err := workflow.ExecuteActivity(finCtx, DebitActivity, input).Get(ctx, &debit); err != nil {
+	if err := workflow.ExecuteActivity(extCtx, DebitActivity, input).Get(ctx, &debit); err != nil {
 		return fmt.Errorf("debit failed: %w", err)
 	}
 	saga.AddCompensation(ReverseDebitActivity, debit.TxID)
 
 	// Step 2: Credit receiver — this will fail and trigger compensation.
-	if err := workflow.ExecuteActivity(finCtx, CreditActivity, input).Get(ctx, nil); err != nil {
+	if err := workflow.ExecuteActivity(extCtx, CreditActivity, input).Get(ctx, nil); err != nil {
 		return fmt.Errorf("credit failed: %w", err)
 		// defer saga.Compensate() fires here → ReverseDebitActivity runs automatically.
 	}

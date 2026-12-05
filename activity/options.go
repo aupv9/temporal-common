@@ -7,12 +7,13 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// WithFinancialAPIOptions applies activity options suitable for external financial
-// API calls: bank APIs, payment gateways, core banking systems.
+// WithExternalAPIOptions applies activity options suitable for calls to external
+// systems outside your control: third-party APIs, partner systems, SaaS providers,
+// external gateways.
 //
 // Characteristics: moderate timeout, exponential backoff with 5 attempts,
 // business errors are non-retryable.
-func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
+func WithExternalAPIOptions(ctx workflow.Context) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		ScheduleToCloseTimeout: 5 * time.Minute,
 		StartToCloseTimeout:    2 * time.Minute,
@@ -22,11 +23,19 @@ func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
 			BackoffCoefficient: 2.0,
 			MaximumInterval:    30 * time.Second,
 			MaximumAttempts:    5,
-			// Non-retryable: all business error codes declared in errors.go.
-			// Infrastructure errors (no type annotation) are always retried.
-			NonRetryableErrorTypes: businessErrorCodes,
+			// Errors from NewBusinessError are already non-retryable via their
+			// NonRetryable flag. Infrastructure errors (no type annotation) are
+			// always retried.
+			NonRetryableErrorTypes: defaultNonRetryableErrorTypes(),
 		},
 	})
+}
+
+// WithFinancialAPIOptions is the former name of WithExternalAPIOptions.
+//
+// Deprecated: use WithExternalAPIOptions. The options are identical.
+func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
+	return WithExternalAPIOptions(ctx)
 }
 
 // WithNotificationOptions applies activity options for best-effort notification
@@ -43,7 +52,7 @@ func WithNotificationOptions(ctx workflow.Context) workflow.Context {
 			BackoffCoefficient:     1.0, // fixed rate — notifications don't benefit from backoff
 			MaximumInterval:        5 * time.Second,
 			MaximumAttempts:        3,
-			NonRetryableErrorTypes: businessErrorCodes,
+			NonRetryableErrorTypes: defaultNonRetryableErrorTypes(),
 		},
 	})
 }
@@ -61,7 +70,7 @@ func WithInternalServiceOptions(ctx workflow.Context) workflow.Context {
 			BackoffCoefficient:     2.0,
 			MaximumInterval:        10 * time.Second,
 			MaximumAttempts:        10,
-			NonRetryableErrorTypes: businessErrorCodes,
+			NonRetryableErrorTypes: defaultNonRetryableErrorTypes(),
 		},
 	})
 }
@@ -81,24 +90,22 @@ func WithLongRunningOptions(ctx workflow.Context) workflow.Context {
 			BackoffCoefficient:     2.0,
 			MaximumInterval:        5 * time.Minute,
 			MaximumAttempts:        3,
-			NonRetryableErrorTypes: businessErrorCodes,
+			NonRetryableErrorTypes: defaultNonRetryableErrorTypes(),
 		},
 	})
 }
 
-// businessErrorCodes is the list of error type strings that are non-retryable
-// across all presets. These correspond to the errType argument passed to
-// temporal.NewNonRetryableApplicationError in errors.go.
+// defaultNonRetryableErrorTypes returns the error types every preset treats as
+// non-retryable. It contains only error types owned by this library — business
+// error codes belong to the consuming project, not here.
 //
-// Adding a new business error code: update this list AND errors.go.
-var businessErrorCodes = []string{
-	// Financial domain
-	"InsufficientFund",
-	"BorrowerBlacklisted",
-	"LoanAlreadyDisbursed",
-	"DuplicateTransaction",
-	"InvalidLoanAmount",
-	"ExpiredOffer",
-	// Infrastructure — permanent failures
-	"CompensationError",
+// Projects do not need to register their business codes: errors built with
+// NewBusinessError carry Temporal's NonRetryable flag and are never retried,
+// whatever this list says. Only when a project returns typed *retryable*
+// ApplicationErrors that a preset should stop retrying does it need
+// NewOptionsBuilder().AddNonRetryableErrors(...).
+//
+// A fresh slice is returned on every call so callers can append safely.
+func defaultNonRetryableErrorTypes() []string {
+	return []string{compensationErrorType}
 }

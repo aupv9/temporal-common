@@ -21,8 +21,8 @@ type MockCall struct {
 //
 // Example:
 //
-//	env.MockActivity(DebitFeeActivity).Return(DebitResult{TxID: "tx-1"}, nil)
-//	env.MockActivity(CoreBankingActivity).ReturnError(errors.New("timeout"))
+//	env.MockActivity(ReserveActivity).Return(ReserveResult{ReservationID: "rsv-1"}, nil)
+//	env.MockActivity(ExternalAPIActivity).ReturnError(errors.New("timeout"))
 func (te *TestEnvironment) MockActivity(activityFn interface{}, args ...interface{}) *MockCall {
 	if len(args) == 0 {
 		// Auto-generate mock.Anything for every parameter so the expectation

@@ -100,10 +100,10 @@ func LoanDisbursementWorkflow(ctx workflow.Context, input LoanDisbursementInput)
 
 	_ = workflow.UpsertTypedSearchAttributes(ctx, saStage.ValueSet("DISBURSING"))
 
-	// Step 3: Reserve funds (financial API)
-	finCtx := temporalcommon.WithFinancialAPIOptions(ctx)
+	// Step 3: Reserve funds (external API)
+	extCtx := temporalcommon.WithExternalAPIOptions(ctx)
 	var reservation ReserveFundsResult
-	if err := workflow.ExecuteActivity(finCtx, ReserveFundsActivity, ReserveFundsInput{
+	if err := workflow.ExecuteActivity(extCtx, ReserveFundsActivity, ReserveFundsInput{
 		LoanID: input.LoanID,
 		Amount: input.Amount,
 	}).Get(ctx, &reservation); err != nil {
@@ -119,9 +119,9 @@ func LoanDisbursementWorkflow(ctx workflow.Context, input LoanDisbursementInput)
 	// PIVOT POINT: funds are committed externally — no full rollback past here.
 	saga.SetPivot()
 
-	// Step 4: Disburse funds (financial API)
+	// Step 4: Disburse funds (external API)
 	var disbursement DisbursementResult
-	if err := workflow.ExecuteActivity(finCtx, DisbursementActivity, DisbursementInput{
+	if err := workflow.ExecuteActivity(extCtx, DisbursementActivity, DisbursementInput{
 		LoanID:        input.LoanID,
 		ReservationID: reservation.ReservationID,
 		Amount:        input.Amount,

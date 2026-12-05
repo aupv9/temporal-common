@@ -23,8 +23,8 @@ type stateResult struct {
 func stateBasicWorkflow(ctx goworkflow.Context) (stateResult, error) {
 	state := workflow.NewWorkflowState(ctx)
 	state.SetStage("PROCESSING")
-	state.SetMeta("loanID", "loan-123")
-	state.SetMeta("approvedBy", "manager@bank.com")
+	state.SetMeta("requestID", "req-123")
+	state.SetMeta("approvedBy", "approver@example.com")
 
 	ctx = goworkflow.WithActivityOptions(ctx, goworkflow.ActivityOptions{
 		StartToCloseTimeout: 5 * time.Second,
@@ -94,8 +94,8 @@ func TestWorkflowState_SetMeta_StoresKeyValue(t *testing.T) {
 
 	var result stateResult
 	require.NoError(t, env.GetResult(&result))
-	assert.Equal(t, "loan-123", result.Meta["loanID"])
-	assert.Equal(t, "manager@bank.com", result.Meta["approvedBy"])
+	assert.Equal(t, "req-123", result.Meta["requestID"])
+	assert.Equal(t, "approver@example.com", result.Meta["approvedBy"])
 }
 
 func TestWorkflowState_QueryHandler_Registered(t *testing.T) {
@@ -144,12 +144,12 @@ func TestWorkflowState_Snapshot_IsCopy(t *testing.T) {
 	require.NoError(t, env.GetResult(&result))
 
 	// Mutate the returned map.
-	result.Meta["loanID"] = "tampered"
+	result.Meta["requestID"] = "tampered"
 
 	// Re-query: the mutation must not have affected the snapshot.
 	// (We can't easily re-query after workflow completion, but we verify
 	// that the result itself is a copy by checking the original value.)
-	assert.Equal(t, "tampered", result.Meta["loanID"]) // caller's copy is mutated
+	assert.Equal(t, "tampered", result.Meta["requestID"]) // caller's copy is mutated
 	// The workflow's internal snapshot is tested indirectly: if Snapshot() returned
 	// the same map, the next SetMeta call in the workflow would see the mutation.
 	// This is verified structurally — deep-copy in Snapshot() prevents aliasing.

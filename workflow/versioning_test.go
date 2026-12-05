@@ -14,21 +14,21 @@ import (
 // ---------------------------------------------------------------------------
 
 type versioningResult struct {
-	FraudEnabled    bool
+	ExtraCheckEnabled    bool
 	NotifyEnabled   bool
-	FraudVersion    int
+	ExtraCheckVersion    int
 }
 
 func changeSetWorkflow(ctx goworkflow.Context) (versioningResult, error) {
 	// All Define calls MUST come before any branching.
 	changes := workflow.NewChangeSet(ctx)
-	changes.Define("add-fraud-check", 1)
+	changes.Define("add-extra-check", 1)
 	changes.Define("new-notify-step", 1)
 
 	return versioningResult{
-		FraudEnabled:  changes.IsEnabled("add-fraud-check"),
+		ExtraCheckEnabled:  changes.IsEnabled("add-extra-check"),
 		NotifyEnabled: changes.IsEnabled("new-notify-step"),
-		FraudVersion:  int(changes.Version("add-fraud-check")),
+		ExtraCheckVersion:  int(changes.Version("add-extra-check")),
 	}, nil
 }
 
@@ -58,7 +58,7 @@ func TestChangeSet_IsEnabled_NewExecution(t *testing.T) {
 
 	var result versioningResult
 	assert.NoError(t, env.GetResult(&result))
-	assert.True(t, result.FraudEnabled, "new execution should use new code path")
+	assert.True(t, result.ExtraCheckEnabled, "new execution should use new code path")
 	assert.True(t, result.NotifyEnabled, "new execution should use new code path")
 }
 
@@ -70,8 +70,8 @@ func TestChangeSet_Version_ReturnsCorrectValue(t *testing.T) {
 
 	var result versioningResult
 	assert.NoError(t, env.GetResult(&result))
-	// New execution gets version 1 (maxVersion for "add-fraud-check").
-	assert.Equal(t, 1, result.FraudVersion)
+	// New execution gets version 1 (maxVersion for "add-extra-check").
+	assert.Equal(t, 1, result.ExtraCheckVersion)
 }
 
 func TestChangeSet_IsEnabled_UndefinedChange(t *testing.T) {

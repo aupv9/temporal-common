@@ -13,8 +13,8 @@ temporal-common/
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
 ├── testing/          # Test environment, mock builder, assertions
 ├── examples/
-│   ├── loan-disbursement/   # Full reference implementation
-│   └── payment-saga/
+│   ├── loan-disbursement/   # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
+│   └── payment-saga/        # Ví dụ saga tối giản (domain thanh toán)
 └── references/              # Chi tiết từng pattern
     ├── saga-pattern.md
     ├── versioning.md
@@ -32,7 +32,7 @@ retryPolicy := &temporal.RetryPolicy{MaxAttempts: 5, ...}
 ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{RetryPolicy: retryPolicy})
 
 // ✅ Chỉ cần
-ctx = temporalcommon.WithFinancialAPIOptions(ctx)
+ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ```
 
 ### 2. Mọi default đều production-safe
@@ -58,7 +58,7 @@ temporalcommon.NewRetryableError("message", cause)
 
 // Non-retryable — business logic violations
 temporalcommon.NewBusinessError("ErrorCode", "message", cause)
-// ErrorCode: "InsufficientFund", "BorrowerBlacklisted", "LoanAlreadyDisbursed", "DuplicateTransaction"
+// ErrorCode do project tự định nghĩa, ví dụ: "ValidationFailed", "NotFound", "AlreadyProcessed", "PermissionDenied", "DuplicateRequest"
 
 // Compensation failure — cần human intervention
 temporalcommon.NewCompensationError("message", sagaID, step, cause)
@@ -110,13 +110,13 @@ workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 
 if time.Now().After(deadline) { ... }
 
 // ❌ Compensation step có thể fail permanently (saga stuck forever)
-func RefundFeeActivity(ctx context.Context, txID string) error {
-    return externalAPI.Refund(txID) // phải có retry + DLQ fallback
+func ReleaseActivity(ctx context.Context, reservationID string) error {
+    return externalAPI.Release(reservationID) // phải có retry + DLQ fallback
 }
 
 // ❌ Bỏ qua idempotency trong activity (double execution khi retry)
-func TransferActivity(ctx context.Context, input TransferInput) error {
-    return bankAPI.Transfer(input.Amount) // phải check idempotency key trước
+func SubmitActivity(ctx context.Context, input SubmitInput) error {
+    return externalAPI.Submit(input) // phải check idempotency key trước
 }
 ```
 
@@ -129,7 +129,7 @@ import temporalcommon "github.com/yourorg/temporal-common"
 engine, _ := temporalcommon.New(temporalcommon.Config{...})
 
 // Retry presets
-temporalcommon.WithFinancialAPIOptions(ctx)    // external bank, payment GW
+temporalcommon.WithExternalAPIOptions(ctx)     // third-party / partner APIs, SaaS
 temporalcommon.WithNotificationOptions(ctx)    // email, SMS, push — best effort
 temporalcommon.WithInternalServiceOptions(ctx) // gRPC internal services
 temporalcommon.WithLongRunningOptions(ctx)     // jobs > 5 minutes

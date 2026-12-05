@@ -59,7 +59,7 @@ type slaEntry struct {
 //
 // Usage:
 //
-//	engine.RegisterWorkflowWithSLA(LoanDisbursementWorkflow,
+//	engine.RegisterWorkflowWithSLA(ProcessRequestWorkflow,
 //	    temporalcommon.SLAConfig{
 //	        WarnAfter:  5 * time.Minute,
 //	        AlertAfter: 30 * time.Minute,
@@ -185,10 +185,10 @@ func (e *Engine) checkSLA(ctx context.Context, entry slaEntry, alerted map[strin
 }
 
 // workflowFunctionName extracts the short name Temporal uses to identify a workflow type.
-// Temporal registers workflows by the unqualified function name (e.g. "LoanDisbursementWorkflow").
+// Temporal registers workflows by the unqualified function name (e.g. "ProcessRequestWorkflow").
 func workflowFunctionName(fn interface{}) string {
 	fullName := runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name()
-	// fullName is like "github.com/yourorg/temporal-common/examples/loan-disbursement.LoanDisbursementWorkflow"
+	// fullName is like "github.com/yourorg/my-service/workflows.ProcessRequestWorkflow"
 	// Temporal uses only the part after the last dot.
 	parts := strings.Split(fullName, ".")
 	name := parts[len(parts)-1]

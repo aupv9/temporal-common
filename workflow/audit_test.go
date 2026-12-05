@@ -47,8 +47,8 @@ func auditStepWorkflow(ctx goworkflow.Context) (int, error) {
 	writer := &capturingWriter{}
 	ctx = workflow.WithAuditTrail(ctx, writer)
 
-	workflow.AuditStep(ctx, "TransferFunds", "ok", map[string]string{"amount": "1000"})
-	workflow.AuditStep(ctx, "NotifyBorrower", "ok", nil)
+	workflow.AuditStep(ctx, "ReserveResource", "ok", map[string]string{"quantity": "10"})
+	workflow.AuditStep(ctx, "NotifyRequester", "ok", nil)
 
 	return len(writer.Entries()), nil
 }
@@ -57,7 +57,7 @@ func auditApprovalWorkflow(ctx goworkflow.Context) (string, error) {
 	writer := &capturingWriter{}
 	ctx = workflow.WithAuditTrail(ctx, writer)
 
-	workflow.AuditApproval(ctx, "LoanApproval", true)
+	workflow.AuditApproval(ctx, "RequestApproval", true)
 
 	entries := writer.Entries()
 	if len(entries) == 0 {
@@ -70,7 +70,7 @@ func auditRejectionWorkflow(ctx goworkflow.Context) (string, error) {
 	writer := &capturingWriter{}
 	ctx = workflow.WithAuditTrail(ctx, writer)
 
-	workflow.AuditApproval(ctx, "LoanApproval", false)
+	workflow.AuditApproval(ctx, "RequestApproval", false)
 
 	entries := writer.Entries()
 	if len(entries) == 0 {
@@ -109,7 +109,7 @@ func auditCompensationWorkflow(ctx goworkflow.Context) (string, error) {
 	writer := &capturingWriter{}
 	ctx = workflow.WithAuditTrail(ctx, writer)
 
-	workflow.AuditCompensation(ctx, "RollbackTransfer", "ok", nil)
+	workflow.AuditCompensation(ctx, "ReleaseResource", "ok", nil)
 
 	entries := writer.Entries()
 	if len(entries) == 0 {

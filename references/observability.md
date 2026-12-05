@@ -22,7 +22,7 @@ Enable via `Config.Tracing.OTLPEndpoint = "localhost:4317"`. Sets up a global `T
 engine, _ := temporalcommon.New(temporalcommon.Config{
     Tracing: observability.TracingConfig{
         OTLPEndpoint:   "otel-collector:4317",
-        ServiceName:    "loan-service",
+        ServiceName:    "my-service",
         ServiceVersion: "1.2.0",
         Insecure:       false,
     },
@@ -56,14 +56,11 @@ Workflows should set search attributes for operational visibility:
 
 ```go
 workflow.UpsertSearchAttributes(ctx, map[string]interface{}{
-    "LoanID":     input.LoanID,
-    "BorrowerID": input.BorrowerID,
-    "Stage":      "DISBURSING",
+    "EntityID": input.EntityID,
+    "Stage":    "PROCESSING",
 })
 ```
 
 Recommended attribute names (register in Temporal namespace before use):
-- `LoanID` (Keyword)
-- `BorrowerID` (Keyword)
-- `Stage` (Keyword): INIT → AWAITING_APPROVAL → DISBURSING → NOTIFYING → COMPLETED
-- `Amount` (Double)
+- `EntityID` (Keyword) — the main identifier the workflow operates on
+- `Stage` (Keyword): INIT → VALIDATED → AWAITING_APPROVAL → PROCESSING → COMPLETED

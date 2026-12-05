@@ -38,10 +38,10 @@ func TestNewBusinessError(t *testing.T) {
 		code string
 		msg  string
 	}{
-		{"InsufficientFund", "account balance too low"},
-		{"BorrowerBlacklisted", "borrower on blacklist"},
-		{"LoanAlreadyDisbursed", "loan was previously disbursed"},
-		{"DuplicateTransaction", "duplicate transaction ID"},
+		{"ValidationFailed", "input failed validation"},
+		{"NotFound", "entity does not exist"},
+		{"AlreadyProcessed", "request was already processed"},
+		{"DuplicateRequest", "duplicate request ID"},
 	}
 
 	for _, tc := range tests {
@@ -62,7 +62,7 @@ func TestNewBusinessError(t *testing.T) {
 
 func TestNewBusinessError_WithCause(t *testing.T) {
 	cause := errors.New("upstream rejected")
-	err := activity.NewBusinessError("InsufficientFund", "balance too low", cause)
+	err := activity.NewBusinessError("ValidationFailed", "input failed validation", cause)
 
 	var appErr *temporal.ApplicationError
 	require.True(t, errors.As(err, &appErr))
@@ -70,8 +70,8 @@ func TestNewBusinessError_WithCause(t *testing.T) {
 }
 
 func TestNewCompensationError(t *testing.T) {
-	cause := errors.New("refund API rejected request")
-	err := activity.NewCompensationError("refund failed", "saga-abc-123", "RefundFee", cause)
+	cause := errors.New("release API rejected request")
+	err := activity.NewCompensationError("release failed", "saga-abc-123", "ReleaseReservation", cause)
 
 	require.Error(t, err)
 
@@ -80,32 +80,32 @@ func TestNewCompensationError(t *testing.T) {
 	assert.True(t, appErr.NonRetryable(), "compensation error must be non-retryable")
 	assert.Equal(t, "CompensationError", appErr.Type())
 	assert.Contains(t, err.Error(), "saga-abc-123")
-	assert.Contains(t, err.Error(), "RefundFee")
+	assert.Contains(t, err.Error(), "ReleaseReservation")
 }
 
 func TestIsBusinessError(t *testing.T) {
 	t.Run("matches correct code", func(t *testing.T) {
-		err := activity.NewBusinessError("InsufficientFund", "not enough", nil)
-		assert.True(t, activity.IsBusinessError(err, "InsufficientFund"))
+		err := activity.NewBusinessError("ValidationFailed", "not enough", nil)
+		assert.True(t, activity.IsBusinessError(err, "ValidationFailed"))
 	})
 
 	t.Run("does not match wrong code", func(t *testing.T) {
-		err := activity.NewBusinessError("InsufficientFund", "not enough", nil)
-		assert.False(t, activity.IsBusinessError(err, "BorrowerBlacklisted"))
+		err := activity.NewBusinessError("ValidationFailed", "not enough", nil)
+		assert.False(t, activity.IsBusinessError(err, "NotFound"))
 	})
 
 	t.Run("returns false for plain error", func(t *testing.T) {
-		assert.False(t, activity.IsBusinessError(errors.New("plain"), "InsufficientFund"))
+		assert.False(t, activity.IsBusinessError(errors.New("plain"), "ValidationFailed"))
 	})
 
 	t.Run("returns false for retryable error", func(t *testing.T) {
 		// A retryable error must not match any business error code.
 		err := activity.NewRetryableError("timeout", nil)
-		assert.False(t, activity.IsBusinessError(err, "InsufficientFund"))
+		assert.False(t, activity.IsBusinessError(err, "ValidationFailed"))
 	})
 
 	t.Run("returns false for nil", func(t *testing.T) {
-		assert.False(t, activity.IsBusinessError(nil, "InsufficientFund"))
+		assert.False(t, activity.IsBusinessError(nil, "ValidationFailed"))
 	})
 }
 
@@ -116,7 +116,7 @@ func TestIsCompensationError(t *testing.T) {
 	})
 
 	t.Run("false for BusinessError", func(t *testing.T) {
-		err := activity.NewBusinessError("InsufficientFund", "msg", nil)
+		err := activity.NewBusinessError("ValidationFailed", "msg", nil)
 		assert.False(t, activity.IsCompensationError(err))
 	})
 

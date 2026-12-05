@@ -20,13 +20,13 @@ func makeInfo(workflowID, activityID string, attempt int32) goactivity.Info {
 }
 
 func TestIdempotencyKey_Format(t *testing.T) {
-	info := makeInfo("wf-123", "transfer-act", 2)
-	assert.Equal(t, "wf-123/transfer-act/2", tc.IdempotencyKey(info))
+	info := makeInfo("wf-123", "submit-act", 2)
+	assert.Equal(t, "wf-123/submit-act/2", tc.IdempotencyKey(info))
 }
 
 func TestIdempotencyKey_FirstAttempt(t *testing.T) {
-	info := makeInfo("wf-abc", "credit-act", 1)
-	assert.Equal(t, "wf-abc/credit-act/1", tc.IdempotencyKey(info))
+	info := makeInfo("wf-abc", "notify-act", 1)
+	assert.Equal(t, "wf-abc/notify-act/1", tc.IdempotencyKey(info))
 }
 
 func TestIdempotencyKey_UniqueAcrossAttempts(t *testing.T) {
@@ -49,8 +49,8 @@ func TestIdempotencyKey_UniqueAcrossActivities(t *testing.T) {
 }
 
 func TestIdempotencyKeyNoRetry_Format(t *testing.T) {
-	info := makeInfo("wf-123", "transfer-act", 3)
-	assert.Equal(t, "wf-123/transfer-act", tc.IdempotencyKeyNoRetry(info))
+	info := makeInfo("wf-123", "submit-act", 3)
+	assert.Equal(t, "wf-123/submit-act", tc.IdempotencyKeyNoRetry(info))
 }
 
 func TestIdempotencyKeyNoRetry_StableAcrossAttempts(t *testing.T) {

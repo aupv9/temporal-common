@@ -121,7 +121,7 @@ func sagaPivotWorkflow(ctx goworkflow.Context) error {
 	}
 	s.AddCompensation(rollbackBActivity, b)
 
-	s.SetPivot() // funds committed — point of no return
+	s.SetPivot() // irreversible step committed — point of no return
 
 	// stepC fails post-pivot
 	if err := goworkflow.ExecuteActivity(ctx, stepCActivity).Get(ctx, nil); err != nil {

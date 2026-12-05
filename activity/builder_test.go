@@ -77,7 +77,22 @@ func TestOptionsBuilder_AddNonRetryableErrors_Appends(t *testing.T) {
 
 	codes := opts.RetryPolicy.NonRetryableErrorTypes
 	assert.Contains(t, codes, "MyCustomError", "custom code must be added")
-	assert.Contains(t, codes, "InsufficientFund", "built-in codes must be preserved")
+	assert.Contains(t, codes, "CompensationError", "library defaults must be preserved")
+}
+
+func TestNewOptionsBuilder_DefaultNonRetryable_LibraryTypesOnly(t *testing.T) {
+	opts := activity.NewOptionsBuilder().Build()
+	// Business error codes belong to the consuming project; the library default
+	// must contain only its own error types.
+	assert.Equal(t, []string{"CompensationError"}, opts.RetryPolicy.NonRetryableErrorTypes)
+}
+
+func TestOptionsBuilder_AddNonRetryableErrors_DoesNotLeakAcrossBuilders(t *testing.T) {
+	_ = activity.NewOptionsBuilder().AddNonRetryableErrors("LeakCheck").Build()
+
+	opts := activity.NewOptionsBuilder().Build()
+	assert.NotContains(t, opts.RetryPolicy.NonRetryableErrorTypes, "LeakCheck",
+		"appending on one builder must not mutate the shared defaults")
 }
 
 func TestOptionsBuilder_WithBackoffCoefficient(t *testing.T) {

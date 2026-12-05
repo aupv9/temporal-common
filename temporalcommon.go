@@ -69,10 +69,18 @@ var New = client.New
 // Activity presets
 // ---------------------------------------------------------------------------
 
-// WithFinancialAPIOptions applies production-safe options for external bank /
-// payment gateway calls: 5 min schedule, 5 attempts, exponential backoff.
+// WithExternalAPIOptions applies production-safe options for calls to external
+// systems outside your control (third-party APIs, partner systems, SaaS
+// providers): 5 min schedule, 5 attempts, exponential backoff.
+func WithExternalAPIOptions(ctx workflow.Context) workflow.Context {
+	return activity.WithExternalAPIOptions(ctx)
+}
+
+// WithFinancialAPIOptions is the former name of WithExternalAPIOptions.
+//
+// Deprecated: use WithExternalAPIOptions. The options are identical.
 func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
-	return activity.WithFinancialAPIOptions(ctx)
+	return activity.WithExternalAPIOptions(ctx)
 }
 
 // WithNotificationOptions applies options for best-effort notification delivery
@@ -102,7 +110,7 @@ func WithLongRunningOptions(ctx workflow.Context) workflow.Context {
 var NewRetryableError = activity.NewRetryableError
 
 // NewBusinessError creates a non-retryable error for business rule violations.
-// code examples: "InsufficientFund", "BorrowerBlacklisted", "LoanAlreadyDisbursed".
+// code is defined by your project, e.g. "ValidationFailed", "NotFound", "AlreadyProcessed".
 var NewBusinessError = activity.NewBusinessError
 
 // NewCompensationError creates a non-retryable error for permanent saga

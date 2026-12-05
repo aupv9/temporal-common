@@ -13,10 +13,10 @@ import (
 // Usage:
 //
 //	changes := workflow.NewChangeSet(ctx)
-//	changes.Define("add-fraud-check", 1)
+//	changes.Define("add-validation-step", 1)
 //	changes.Define("new-notification-step", 1)
 //
-//	if changes.IsEnabled("add-fraud-check") {
+//	if changes.IsEnabled("add-validation-step") {
 //	    // new path
 //	}
 type ChangeSet struct {
@@ -33,7 +33,7 @@ func NewChangeSet(ctx workflow.Context) *ChangeSet {
 }
 
 // Define registers a versioned change by calling workflow.GetVersion.
-// name must be a unique, descriptive string per change (e.g. "add-kyc-step-2024-01").
+// name must be a unique, descriptive string per change (e.g. "add-validation-step-2024-01").
 // maxVersion is the highest version this code supports (typically 1 for new changes).
 //
 // Must be called before any branching that depends on the version.

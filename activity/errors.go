@@ -7,18 +7,26 @@ import (
 	"go.temporal.io/sdk/temporal"
 )
 
+// Error types owned by this library. Business error codes are not listed here:
+// each consuming project defines its own.
+const (
+	retryableErrorType    = "RetryableError"
+	compensationErrorType = "CompensationError"
+)
+
 // NewRetryableError creates a retryable application error.
 // Temporal will retry this error according to the activity's retry policy.
 // Use for transient infrastructure failures (network timeout, temporary unavailability).
 func NewRetryableError(msg string, cause error) error {
-	return temporal.NewApplicationError(msg, "RetryableError", cause)
+	return temporal.NewApplicationError(msg, retryableErrorType, cause)
 }
 
 // NewBusinessError creates a non-retryable application error for business rule violations.
 // Temporal will NOT retry this error — it represents a permanent failure due to business logic.
 //
-// code examples: "InsufficientFund", "BorrowerBlacklisted", "LoanAlreadyDisbursed",
-// "DuplicateTransaction", "InvalidLoanAmount", "ExpiredOffer".
+// code is defined by the consuming project, e.g. "ValidationFailed", "NotFound",
+// "AlreadyProcessed", "PermissionDenied", "DuplicateRequest". It becomes the
+// Temporal error type, so callers can match it with IsBusinessError.
 func NewBusinessError(code, msg string, cause error) error {
 	return temporal.NewNonRetryableApplicationError(
 		fmt.Sprintf("[%s] %s", code, msg),
@@ -36,7 +44,7 @@ func NewCompensationError(msg string, sagaID string, step string, cause error) e
 	details := fmt.Sprintf("sagaID=%s step=%s", sagaID, step)
 	return temporal.NewNonRetryableApplicationError(
 		fmt.Sprintf("compensation failed: %s [%s]", msg, details),
-		"CompensationError",
+		compensationErrorType,
 		cause,
 	)
 }
@@ -57,5 +65,5 @@ func IsCompensationError(err error) bool {
 	if !errors.As(err, &appErr) {
 		return false
 	}
-	return appErr.Type() == "CompensationError"
+	return appErr.Type() == compensationErrorType
 }
