@@ -47,7 +47,7 @@ temporal-common/
 - `references/versioning.md` — ChangeSet API, migration strategy, cleanup guide
 - `references/retry-presets.md` — Tất cả preset definitions, default NonRetryableErrorTypes
 - `references/testing.md` — TestEnvironment API, mock patterns, assertion helpers
-- `references/observability.md` — Metrics list, tracing spans, log fields chuẩn
+- `references/observability.md` — Metrics list, tracing spans, log fields chuẩn, SLA alerting
 
 ---
 
@@ -304,12 +304,18 @@ changes := temporalcommon.NewChangeSet(ctx)
 changes.Define("feature-name", 1)
 if changes.IsEnabled("feature-name") { ... }
 
-// Human approval
+// Human approval (gửi quyết định: temporalcommon.SubmitApproval — Update API)
 approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequest{
     ApprovalID: entityID,
     Timeout:    48 * time.Hour,
 })
+// Nhiều cổng: approvals, _ := temporalcommon.NewApprovals(ctx); approvals.Wait(ctx, req)
 
+// Song song có giới hạn, continue-as-new, SLA, schedule
+temporalcommon.ExecuteParallelWithOptions(ctx, calls, temporalcommon.ParallelOptions{MaxConcurrency: 10})
+if temporalcommon.ShouldContinueAsNew(ctx, temporalcommon.ContinueAsNewOptions{}) { return temporalcommon.ContinueAsNew(ctx, MyWorkflow, state) }
+temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{WarnAfter: time.Hour, BreachAfter: 4 * time.Hour})
+temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), MyWorkflow, input, opts)
 // Idempotency key
 info := activity.GetInfo(ctx)
 key := temporalcommon.IdempotencyKey(info)          // ổn định qua retry, duy nhất theo run

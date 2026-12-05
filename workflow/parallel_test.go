@@ -3,6 +3,7 @@ package workflow_test
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	tctest "github.com/yourorg/temporal-common/testing"
 	"github.com/yourorg/temporal-common/workflow"
+	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
 )
 
@@ -193,4 +195,106 @@ func TestExecuteParallelBestEffort_ErrorsAccessibleInResults(t *testing.T) {
 	var summary bestEffortSummary
 	require.NoError(t, env.GetResult(&summary))
 	assert.Equal(t, 1, summary.Failures, "one failure must be recorded in summary")
+}
+
+// ---------------------------------------------------------------------------
+// Concurrency limit and FailFast
+// ---------------------------------------------------------------------------
+
+var parallelInFlight, parallelMaxInFlight atomic.Int32
+
+func parallelSlowActivity(_ context.Context) error {
+	n := parallelInFlight.Add(1)
+	for {
+		m := parallelMaxInFlight.Load()
+		if n <= m || parallelMaxInFlight.CompareAndSwap(m, n) {
+			break
+		}
+	}
+	time.Sleep(30 * time.Millisecond)
+	parallelInFlight.Add(-1)
+	return nil
+}
+
+func parallelFailingActivity(_ context.Context) error { return errors.New("boom") }
+
+func parallelLimitWorkflow(ctx goworkflow.Context, n, limit int) (int, error) {
+	ctx = goworkflow.WithActivityOptions(ctx, goworkflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+	calls := make([]workflow.ActivityCall, n)
+	for i := range calls {
+		calls[i] = workflow.ActivityCall{Fn: parallelSlowActivity}
+	}
+	var results []workflow.ParallelResult
+	var err error
+	if limit == 0 {
+		results, err = workflow.ExecuteParallel(ctx, calls)
+	} else {
+		results, err = workflow.ExecuteParallelWithOptions(ctx, calls, workflow.ParallelOptions{MaxConcurrency: limit})
+	}
+	return len(results), err
+}
+
+func runParallelLimit(t *testing.T, n, limit int) int32 {
+	t.Helper()
+	parallelInFlight.Store(0)
+	parallelMaxInFlight.Store(0)
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+	env.Env().RegisterActivity(parallelSlowActivity)
+
+	env.ExecuteWorkflow(parallelLimitWorkflow, n, limit)
+
+	var completed int
+	require.NoError(t, env.GetResult(&completed))
+	require.Equal(t, n, completed, "every activity must complete")
+	return parallelMaxInFlight.Load()
+}
+
+func TestExecuteParallel_Unlimited_RunsConcurrently(t *testing.T) {
+	// Control: proves the measurement can observe concurrency at all.
+	assert.Greater(t, runParallelLimit(t, 8, -1), int32(2))
+}
+
+func TestExecuteParallelWithOptions_RespectsMaxConcurrency(t *testing.T) {
+	assert.LessOrEqual(t, runParallelLimit(t, 8, 2), int32(2))
+}
+
+func TestExecuteParallel_DefaultLimit(t *testing.T) {
+	maxSeen := runParallelLimit(t, workflow.DefaultMaxParallelActivities+10, 0)
+	assert.LessOrEqual(t, maxSeen, int32(workflow.DefaultMaxParallelActivities))
+}
+
+func parallelFailFastWorkflow(ctx goworkflow.Context) ([]workflow.ParallelResult, error) {
+	ctx = goworkflow.WithActivityOptions(ctx, goworkflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
+	})
+	results, err := workflow.ExecuteParallelWithOptions(ctx, []workflow.ActivityCall{
+		{Fn: parallelFailingActivity},
+		{Fn: enrichAActivity},
+		{Fn: enrichBActivity},
+	}, workflow.ParallelOptions{MaxConcurrency: 1, FailFast: true})
+	// Errors don't serialise well as results; keep only the indexes that were skipped.
+	var skipped []workflow.ParallelResult
+	for _, r := range results {
+		if errors.Is(r.Err, workflow.ErrParallelSkipped) {
+			skipped = append(skipped, workflow.ParallelResult{Index: r.Index})
+		}
+	}
+	return skipped, err
+}
+
+func TestExecuteParallelWithOptions_FailFast_StopsStartingActivities(t *testing.T) {
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+	env.Env().RegisterActivity(parallelFailingActivity)
+	env.Env().RegisterActivity(enrichAActivity)
+	env.Env().RegisterActivity(enrichBActivity)
+
+	env.ExecuteWorkflow(parallelFailFastWorkflow)
+
+	env.AssertWorkflowFailed(t, "boom")
+	env.AssertActivityNotCalled(t, enrichAActivity)
+	env.AssertActivityNotCalled(t, enrichBActivity)
+	assert.NotContains(t, env.GetError().Error(), "not started", "skips caused by FailFast must not be reported as failures")
 }

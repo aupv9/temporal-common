@@ -9,7 +9,7 @@ Mục tiêu: project mới chỉ viết business logic, không phải boilerplat
 temporal-common/
 ├── client/           # Factory, config, health check, graceful shutdown
 ├── activity/         # Retry presets, error taxonomy, idempotency helpers
-├── workflow/         # Saga manager, versioning, approval pattern, scheduler
+├── workflow/         # Saga, versioning, approval, parallel, continue-as-new, SLA, scheduler
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
 ├── testing/          # Test environment, mock builder, assertions
 ├── examples/
@@ -144,11 +144,26 @@ saga.Complete()
 // Versioning
 v := workflow.GetVersion(ctx, "change-id", workflow.DefaultVersion, 1)
 
-// Human approval
+// Human approval (bên ngoài gửi quyết định bằng temporalcommon.SubmitApproval — Update API)
 approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequest{
     ApprovalID: entityID,
     Timeout:    48 * time.Hour,
 })
+// Nhiều cổng duyệt: approvals, _ := temporalcommon.NewApprovals(ctx); approvals.Wait(ctx, req)
+
+// Song song có giới hạn
+results, err := temporalcommon.ExecuteParallelWithOptions(ctx, calls, temporalcommon.ParallelOptions{MaxConcurrency: 10})
+
+// Workflow chạy dài
+if temporalcommon.ShouldContinueAsNew(ctx, temporalcommon.ContinueAsNewOptions{}) {
+    return temporalcommon.ContinueAsNew(ctx, MyWorkflow, state)
+}
+
+// SLA (timer trong workflow, không polling)
+temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{WarnAfter: time.Hour, BreachAfter: 4 * time.Hour})
+
+// Schedule — gọi mỗi lần deploy
+temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), MyWorkflow, input, opts)
 
 // Idempotency
 key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx)) // ổn định qua retry, duy nhất theo run

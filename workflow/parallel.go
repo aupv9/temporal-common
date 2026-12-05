@@ -1,8 +1,10 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
 
@@ -30,16 +32,39 @@ type ParallelResult struct {
 	Err error
 }
 
-// ExecuteParallel runs all activities concurrently using a Temporal Selector
-// (fan-out) and waits until all complete (fan-in). Activities run in parallel
-// and are deterministic — each is scheduled as an independent Temporal task.
+// DefaultMaxParallelActivities is how many activities ExecuteParallel keeps in
+// flight at once unless ParallelOptions.MaxConcurrency says otherwise. Large
+// unbounded fan-outs overload downstream services and bloat workflow history;
+// for thousands of items, batch them in child workflows instead.
+const DefaultMaxParallelActivities = 50
+
+// ParallelOptions tunes ExecuteParallelWithOptions.
+type ParallelOptions struct {
+	// MaxConcurrency caps how many activities run at the same time.
+	// 0 means DefaultMaxParallelActivities; a negative value means no limit.
+	MaxConcurrency int
+
+	// FailFast stops starting new activities after the first failure and
+	// cancels the ones still running. Activities that never started are
+	// reported with ErrParallelSkipped.
+	FailFast bool
+}
+
+// ErrParallelSkipped is the ParallelResult.Err of an activity that was never
+// started because FailFast stopped the batch.
+var ErrParallelSkipped = errors.New("not started: an earlier activity failed (FailFast)")
+
+// ExecuteParallel runs the activities concurrently (fan-out), at most
+// DefaultMaxParallelActivities at a time, and waits until all complete
+// (fan-in). Each activity is scheduled as an independent Temporal task.
 //
 // Results are collected in the order activities complete, not input order.
 // Use ParallelResult.Index to correlate results with the input slice.
 //
 // If any activity fails, ExecuteParallel still waits for the remaining ones
 // and returns all errors combined. Callers can inspect individual errors via
-// the returned []ParallelResult.
+// the returned []ParallelResult. Use ExecuteParallelWithOptions to change the
+// concurrency limit or to stop at the first failure.
 //
 // Example:
 //
@@ -52,53 +77,73 @@ type ParallelResult struct {
 //	    return err // at least one activity failed
 //	}
 func ExecuteParallel(ctx workflow.Context, calls []ActivityCall) ([]ParallelResult, error) {
+	return ExecuteParallelWithOptions(ctx, calls, ParallelOptions{})
+}
+
+// ExecuteParallelWithOptions is ExecuteParallel with a configurable
+// concurrency limit and optional fail-fast behaviour.
+func ExecuteParallelWithOptions(ctx workflow.Context, calls []ActivityCall, opts ParallelOptions) ([]ParallelResult, error) {
 	if len(calls) == 0 {
 		return nil, nil
 	}
-
-	type indexedFuture struct {
-		idx    int
-		future workflow.Future
+	limit := opts.MaxConcurrency
+	if limit == 0 {
+		limit = DefaultMaxParallelActivities
+	}
+	if limit < 0 || limit > len(calls) {
+		limit = len(calls)
 	}
 
-	// Fan-out: schedule all activities concurrently.
-	futures := make([]indexedFuture, len(calls))
-	for i, call := range calls {
-		futures[i] = indexedFuture{
-			idx:    i,
-			future: workflow.ExecuteActivity(ctx, call.Fn, call.Args...),
-		}
-	}
+	runCtx, cancel := workflow.WithCancel(ctx)
+	defer cancel()
 
-	// Fan-in: collect results in completion order using a selector.
 	sel := workflow.NewSelector(ctx)
 	results := make([]ParallelResult, 0, len(calls))
+	next, inFlight := 0, 0
+	stopped := false // FailFast triggered
 
-	for _, f := range futures {
-		f := f // capture loop variable
-		call := calls[f.idx]
-		sel.AddFuture(f.future, func(fut workflow.Future) {
-			var err error
-			if call.ResultPtr != nil {
-				err = fut.Get(ctx, call.ResultPtr)
-			} else {
-				err = fut.Get(ctx, nil)
+	start := func() {
+		idx := next
+		next++
+		inFlight++
+		call := calls[idx]
+		future := workflow.ExecuteActivity(runCtx, call.Fn, call.Args...)
+		sel.AddFuture(future, func(f workflow.Future) {
+			inFlight--
+			err := f.Get(ctx, call.ResultPtr)
+			results = append(results, ParallelResult{Index: idx, Err: err})
+			if err != nil && opts.FailFast && !stopped {
+				stopped = true
+				cancel()
 			}
-			results = append(results, ParallelResult{Index: f.idx, Err: err})
 		})
 	}
 
-	// Block until all futures resolve.
-	for i := 0; i < len(calls); i++ {
+	// Sliding window: keep up to limit activities in flight.
+	for next < len(calls) && inFlight < limit {
+		start()
+	}
+	for inFlight > 0 {
 		sel.Select(ctx)
+		for !stopped && next < len(calls) && inFlight < limit {
+			start()
+		}
+	}
+	for ; next < len(calls); next++ {
+		results = append(results, ParallelResult{Index: next, Err: ErrParallelSkipped})
 	}
 
-	// Aggregate errors.
+	// Aggregate errors. With FailFast, leave out the cancellations and skips
+	// FailFast itself caused — they only hide the failure that matters.
 	var errs []error
 	for _, r := range results {
-		if r.Err != nil {
-			errs = append(errs, fmt.Errorf("activity[%d]: %w", r.Index, r.Err))
+		if r.Err == nil {
+			continue
 		}
+		if stopped && (errors.Is(r.Err, ErrParallelSkipped) || temporal.IsCanceledError(r.Err)) {
+			continue
+		}
+		errs = append(errs, fmt.Errorf("activity[%d]: %w", r.Index, r.Err))
 	}
 	if len(errs) > 0 {
 		return results, combineErrors(errs)

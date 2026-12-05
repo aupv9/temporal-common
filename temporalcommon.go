@@ -220,17 +220,35 @@ func NewChangeSet(ctx workflow.Context) *wf.ChangeSet {
 // ApprovalRequest describes a human approval gate.
 type ApprovalRequest = wf.ApprovalRequest
 
-// ApprovalResult is the payload delivered via the approval signal.
+// ApprovalResult is an approval decision (signal/update payload) and the
+// outcome of a gate. Always set ApprovalID.
 type ApprovalResult = wf.ApprovalResult
 
-// WaitForApproval blocks the workflow until an approval signal arrives or
-// the timeout elapses.
+// WaitForApproval blocks until a decision for req.ApprovalID arrives (signal
+// or Update) or the timeout elapses. One gate at a time — use NewApprovals for
+// workflows with several gates.
 func WaitForApproval(ctx workflow.Context, req wf.ApprovalRequest) (wf.ApprovalResult, error) {
 	return wf.WaitForApproval(ctx, req)
 }
 
-// ApprovalSignalName is the Temporal signal name used by WaitForApproval.
+// Approvals coordinates several approval gates in one workflow execution.
+type Approvals = wf.Approvals
+
+// NewApprovals registers the approval signal and update handlers. Call it once,
+// at the start of the workflow.
+func NewApprovals(ctx workflow.Context) (*wf.Approvals, error) {
+	return wf.NewApprovals(ctx)
+}
+
+// SubmitApproval delivers a decision through the workflow Update API; invalid
+// decisions are rejected synchronously and never written to history.
+var SubmitApproval = wf.SubmitApproval
+
+// ApprovalSignalName is the Temporal signal name for approval decisions.
 const ApprovalSignalName = wf.ApprovalSignalName
+
+// ApprovalUpdateName is the Temporal update name for approval decisions.
+const ApprovalUpdateName = wf.ApprovalUpdateName
 
 // ---------------------------------------------------------------------------
 // Scheduling
@@ -255,6 +273,19 @@ var CreateSchedule = wf.CreateSchedule
 // DeleteSchedule removes a Temporal Schedule by ID.
 var DeleteSchedule = wf.DeleteSchedule
 
+// UpsertSchedule creates the schedule or updates an existing one to match —
+// safe to call on every deploy; a paused schedule stays paused.
+var UpsertSchedule = wf.UpsertSchedule
+
+// PauseSchedule stops a schedule from starting new runs.
+var PauseSchedule = wf.PauseSchedule
+
+// UnpauseSchedule resumes a paused schedule.
+var UnpauseSchedule = wf.UnpauseSchedule
+
+// TriggerSchedule starts one run of the schedule immediately.
+var TriggerSchedule = wf.TriggerSchedule
+
 // ---------------------------------------------------------------------------
 // Idempotent workflow start
 // ---------------------------------------------------------------------------
@@ -275,10 +306,36 @@ var StartOrAttachWithOptions = client.StartOrAttachWithOptions
 // SLA monitoring
 // ---------------------------------------------------------------------------
 
-// SLAConfig configures SLA monitoring for a workflow type.
+// SLAPolicy configures WatchSLA.
+type SLAPolicy = wf.SLAPolicy
+
+// SLABreach describes a warn/breach raised by WatchSLA.
+type SLABreach = wf.SLABreach
+
+// WatchSLA raises "warn" and "breach" once each, from durable timers inside the
+// workflow, when it runs longer than the policy allows. Each level increments
+// SLABreachMetric and can call an activity (e.g. to page on-call).
+func WatchSLA(ctx workflow.Context, policy wf.SLAPolicy) (stop func()) {
+	return wf.WatchSLA(ctx, policy)
+}
+
+// SLABreachMetric is the counter WatchSLA increments (label "level").
+const SLABreachMetric = wf.SLABreachMetric
+
+// SLA levels reported in SLABreach.Level and the metric's "level" label.
+const (
+	SLALevelWarn   = wf.SLALevelWarn
+	SLALevelBreach = wf.SLALevelBreach
+)
+
+// SLAConfig configures the polling SLA monitor.
+//
+// Deprecated: use WatchSLA inside the workflow.
 type SLAConfig = client.SLAConfig
 
 // SLABreachEvent is delivered to SLAConfig.AlertFn on threshold breach.
+//
+// Deprecated: use WatchSLA inside the workflow.
 type SLABreachEvent = client.SLABreachEvent
 
 // ---------------------------------------------------------------------------
@@ -302,6 +359,49 @@ func ExecuteParallel(ctx workflow.Context, calls []wf.ActivityCall) ([]wf.Parall
 // which failures are acceptable.
 func ExecuteParallelBestEffort(ctx workflow.Context, calls []wf.ActivityCall) []wf.ParallelResult {
 	return wf.ExecuteParallelBestEffort(ctx, calls)
+}
+
+// ParallelOptions sets the concurrency limit and fail-fast behaviour.
+type ParallelOptions = wf.ParallelOptions
+
+// DefaultMaxParallelActivities is ExecuteParallel's default concurrency limit.
+const DefaultMaxParallelActivities = wf.DefaultMaxParallelActivities
+
+// ErrParallelSkipped marks activities that FailFast never started.
+var ErrParallelSkipped = wf.ErrParallelSkipped
+
+// ExecuteParallelWithOptions is ExecuteParallel with a configurable
+// concurrency limit (negative = unlimited) and optional fail-fast.
+func ExecuteParallelWithOptions(ctx workflow.Context, calls []wf.ActivityCall, opts wf.ParallelOptions) ([]wf.ParallelResult, error) {
+	return wf.ExecuteParallelWithOptions(ctx, calls, opts)
+}
+
+// ---------------------------------------------------------------------------
+// Continue-as-new
+// ---------------------------------------------------------------------------
+
+// ContinueAsNewOptions configures ShouldContinueAsNew.
+type ContinueAsNewOptions = wf.ContinueAsNewOptions
+
+// DefaultMaxHistoryLength is ShouldContinueAsNew's default event threshold.
+const DefaultMaxHistoryLength = wf.DefaultMaxHistoryLength
+
+// ShouldContinueAsNew reports whether the server suggests continue-as-new or
+// the history has reached the configured length.
+func ShouldContinueAsNew(ctx workflow.Context, opts wf.ContinueAsNewOptions) bool {
+	return wf.ShouldContinueAsNew(ctx, opts)
+}
+
+// ContinueAsNew waits for running signal/update handlers, then returns the
+// error that continues the workflow as new. Return it from the workflow.
+func ContinueAsNew(ctx workflow.Context, workflowFn interface{}, args ...interface{}) error {
+	return wf.ContinueAsNew(ctx, workflowFn, args...)
+}
+
+// DrainSignals returns every signal already buffered on the named channel, so
+// it can be passed to the next run before continuing as new.
+func DrainSignals[T any](ctx workflow.Context, signalName string) []T {
+	return wf.DrainSignals[T](ctx, signalName)
 }
 
 // ---------------------------------------------------------------------------

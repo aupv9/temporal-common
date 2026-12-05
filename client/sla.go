@@ -57,6 +57,12 @@ type slaEntry struct {
 // RegisterWorkflowWithSLA registers a workflow function with the Temporal worker
 // AND registers an SLA config. SLA monitors start when engine.Start() is called.
 //
+// Deprecated: the monitor polls from every worker replica (duplicate alerts),
+// only sees the first 1000 open workflows, forgets what it alerted on restart
+// and uses the legacy ListOpenWorkflow visibility API. Call
+// workflow.WatchSLA inside the workflow instead: durable timers raise each
+// level exactly once per workflow. Register the workflow with RegisterWorkflow.
+//
 // Usage:
 //
 //	engine.RegisterWorkflowWithSLA(ProcessRequestWorkflow,

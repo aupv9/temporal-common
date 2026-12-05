@@ -198,9 +198,15 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
 
 ```go
 approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequest{
-    ApprovalID:  requestID,
-    Description: "Approve high-impact request",
-    Timeout:     48 * time.Hour,
+    ApprovalID:    requestID,
+    Description:   "Approve high-impact request",
+    Timeout:       48 * time.Hour,
+    Approvers:     []string{"alice", "bob"}, // optional allow-list
+    EscalateAfter: 24 * time.Hour,           // optional, calls OnEscalate once
+    OnEscalate: func(ctx workflow.Context, req temporalcommon.ApprovalRequest) {
+        _ = workflow.ExecuteActivity(temporalcommon.WithNotificationOptions(ctx),
+            NotifyManagerActivity, req.ApprovalID).Get(ctx, nil)
+    },
 })
 if err != nil {
     return err
@@ -210,12 +216,65 @@ if !approval.Approved {
 }
 ```
 
-Send the signal from outside the workflow:
+Submit the decision from outside the workflow through the Update API. An invalid decision (no gate waiting for that `ApprovalID`, approver not allowed, already decided) is rejected synchronously and never reaches the history:
 
 ```go
-client.SignalWorkflow(ctx, workflowID, runID, temporalcommon.ApprovalSignalName,
-    temporalcommon.ApprovalResult{Approved: true, ApproverID: "approver@example.com"})
+result, err := temporalcommon.SubmitApproval(ctx, temporalClient, workflowID, temporalcommon.ApprovalResult{
+    ApprovalID: requestID, Approved: true, ApproverID: "alice",
+})
 ```
+
+Signals on `ApprovalSignalName` still work; decisions are matched to gates by `ApprovalID`. `WaitForApproval` handles one gate at a time — for several gates, call `approvals, err := temporalcommon.NewApprovals(ctx)` at the start of the workflow and `approvals.Wait(ctx, req)` per gate; a decision that arrives before its gate opens is kept for it.
+
+### 7. Parallel Fan-out
+
+`ExecuteParallel` keeps at most `DefaultMaxParallelActivities` (50) activities in flight. To change the limit (negative = unlimited) or stop at the first failure:
+
+```go
+results, err := temporalcommon.ExecuteParallelWithOptions(ctx, calls,
+    temporalcommon.ParallelOptions{MaxConcurrency: 10, FailFast: true})
+```
+
+With `FailFast`, in-flight activities are cancelled and the ones never started report `ErrParallelSkipped`. For thousands of items, batch them in child workflows.
+
+### 8. Long-running Workflows (Continue-as-new)
+
+```go
+for {
+    if temporalcommon.ShouldContinueAsNew(ctx, temporalcommon.ContinueAsNewOptions{}) {
+        state.Pending = append(state.Pending, temporalcommon.DrainSignals[Item](ctx, "items")...)
+        return temporalcommon.ContinueAsNew(ctx, BatchWorkflow, state) // waits for running handlers
+    }
+    // ... process the next item ...
+}
+```
+
+It rolls over when the server suggests it or the history reaches `DefaultMaxHistoryLength` (10,000 events). Unread signals are lost at continue-as-new — drain them into the next run's input. Never continue as new with an unfinished saga.
+
+### 9. SLA Monitoring
+
+```go
+temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{
+    WarnAfter:        time.Hour,
+    BreachAfter:      4 * time.Hour,
+    OnBreachActivity: PageOnCallActivity, // called once per level with a SLABreach
+})
+```
+
+Durable timers inside the workflow raise each level exactly once per workflow — however many workers run, and across restarts — and increment `temporal_common_sla_breach_total{level="warn|breach"}`. Pass `Since` to keep counting across continue-as-new. The polling `RegisterWorkflowWithSLA` is deprecated.
+
+### 10. Schedules
+
+```go
+err := temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), DailyReportWorkflow, input,
+    temporalcommon.ScheduleOptions{
+        ScheduleID:     "daily-report",
+        CronExpression: "0 6 * * *",
+        CatchupWindow:  time.Hour,
+    })
+```
+
+`UpsertSchedule` creates the schedule, or updates it on later deploys; a schedule paused by operators stays paused. Also available: `PauseSchedule`, `UnpauseSchedule`, `TriggerSchedule`. `CreateSchedule` still fails if the schedule exists.
 
 ---
 
@@ -282,6 +341,7 @@ Structured logging via `go.uber.org/zap` is wired automatically.
 | `temporal_worker_task_slots_available` | Gauge | Free task slots per worker |
 | `temporal_request` | Counter | Client → server RPCs |
 | `temporal_common_metric_registration_errors_total` | Counter | Metrics this library could not register — alert if > 0 |
+| `temporal_common_sla_breach_total` | Counter | SLA levels raised by `WatchSLA` (label `level`: `warn`, `breach`) |
 
 Names are exactly those the Temporal SDK emits, with its tags as labels (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histograms are in seconds. Scrapers using the OpenMetrics format see counters with a `_total` suffix. Worker metrics come from a real worker; the SDK test environment does not emit them.
 
@@ -295,17 +355,22 @@ temporal-common/
 ├── activity/
 │   ├── errors.go             # Error taxonomy (Retryable, Business, Compensation)
 │   ├── idempotency.go        # IdempotencyKey (stable per run)
+│   ├── idempotency_store.go  # ExecuteIdempotent, in-memory and Redis stores
 │   └── options.go            # Retry presets (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct with safe defaults
 │   ├── engine.go             # Engine: Temporal client + worker facade
 │   ├── health.go             # HealthCheck for readiness probes
+│   ├── start.go              # StartOrAttach: idempotent workflow start
 │   └── shutdown.go           # Graceful shutdown with drain timeout
 ├── workflow/
 │   ├── saga.go               # Saga manager: LIFO compensation, pivot point
 │   ├── versioning.go         # ChangeSet API over workflow.GetVersion
-│   ├── approval.go           # WaitForApproval: signal-based human gate
-│   └── scheduler.go          # CreateSchedule, DeleteSchedule helpers
+│   ├── approval.go           # Approval gates: signal + Update, approvers, escalation
+│   ├── parallel.go           # ExecuteParallel with concurrency limit and fail-fast
+│   ├── continueasnew.go      # ShouldContinueAsNew, ContinueAsNew, DrainSignals
+│   ├── sla.go                # WatchSLA: in-workflow SLA timers
+│   └── scheduler.go          # UpsertSchedule, Pause/Unpause/Trigger
 ├── observability/
 │   ├── logging.go            # Zap → Temporal log.Logger adapter
 │   ├── metrics.go            # Prometheus MetricsHandler

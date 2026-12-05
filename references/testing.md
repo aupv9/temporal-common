@@ -62,17 +62,34 @@ func TestProcessRequest_CommitFails_ReleasesReservation(t *testing.T) {
 }
 ```
 
-## Testing the Approval Signal
+## Testing Approvals
 
-Use `RegisterDelayedCallback` to inject the signal mid-workflow:
+Use `RegisterDelayedCallback` to deliver the decision mid-workflow — by signal:
 
 ```go
 env.RegisterDelayedCallback(func() {
     env.Env().SignalWorkflow(temporalcommon.ApprovalSignalName, temporalcommon.ApprovalResult{
+        ApprovalID: "req-1",
         Approved:   true,
         ApproverID: "approver@example.com",
     })
 }, 1*time.Hour)
+```
+
+or by Update, checking that invalid decisions are rejected:
+
+```go
+type updateCallbacks struct{ rejectErr, completeErr error }
+func (u *updateCallbacks) Accept()                          {}
+func (u *updateCallbacks) Reject(err error)                 { u.rejectErr = err }
+func (u *updateCallbacks) Complete(_ interface{}, err error) { u.completeErr = err }
+
+cb := &updateCallbacks{}
+env.RegisterDelayedCallback(func() {
+    env.Env().UpdateWorkflow(temporalcommon.ApprovalUpdateName, "u-1", cb,
+        temporalcommon.ApprovalResult{ApprovalID: "req-1", Approved: true, ApproverID: "mallory"})
+}, time.Hour)
+// ... after ExecuteWorkflow: require.Error(t, cb.rejectErr) when mallory is not in Approvers
 ```
 
 ## How AssertCompensationOrder Works
@@ -91,5 +108,7 @@ Because Temporal test execution is synchronous (no goroutines), the order is det
 - [ ] Compensation fails permanently → DLQ handler called, remaining steps still compensated
 - [ ] Activity retried after its completion was lost → `ExecuteIdempotent` returns the recorded result, side effect runs once
 - [ ] Two attempts of the same activity run concurrently → side effect runs once
+- [ ] Approval decision for another gate / from a non-approver → ignored (signal) or rejected (Update)
+- [ ] Workflow runs past its SLA → `WatchSLA` raises each level once
 - [ ] Duplicate execution (same workflowID) → idempotency key prevents double-processing
 - [ ] Approval timeout → workflow returns `ApprovalResult{TimedOut: true}`

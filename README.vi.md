@@ -198,9 +198,15 @@ Tạm dừng workflow chờ người duyệt:
 
 ```go
 approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequest{
-    ApprovalID:  requestID,
-    Description: "Duyệt yêu cầu có tác động lớn",
-    Timeout:     48 * time.Hour,
+    ApprovalID:    requestID,
+    Description:   "Duyệt yêu cầu có tác động lớn",
+    Timeout:       48 * time.Hour,
+    Approvers:     []string{"alice", "bob"}, // tuỳ chọn: chỉ những người này được duyệt
+    EscalateAfter: 24 * time.Hour,           // tuỳ chọn: gọi OnEscalate một lần
+    OnEscalate: func(ctx workflow.Context, req temporalcommon.ApprovalRequest) {
+        _ = workflow.ExecuteActivity(temporalcommon.WithNotificationOptions(ctx),
+            NotifyManagerActivity, req.ApprovalID).Get(ctx, nil)
+    },
 })
 if err != nil {
     return err
@@ -210,12 +216,65 @@ if !approval.Approved {
 }
 ```
 
-Gửi signal từ bên ngoài workflow:
+Gửi quyết định từ bên ngoài workflow qua Update API. Quyết định không hợp lệ (không có cổng nào đang chờ `ApprovalID` đó, người duyệt không được phép, cổng đã có quyết định) bị từ chối ngay và không bao giờ được ghi vào history:
 
 ```go
-client.SignalWorkflow(ctx, workflowID, runID, temporalcommon.ApprovalSignalName,
-    temporalcommon.ApprovalResult{Approved: true, ApproverID: "approver@example.com"})
+result, err := temporalcommon.SubmitApproval(ctx, temporalClient, workflowID, temporalcommon.ApprovalResult{
+    ApprovalID: requestID, Approved: true, ApproverID: "alice",
+})
 ```
+
+Signal qua `ApprovalSignalName` vẫn dùng được; quyết định được ghép với cổng theo `ApprovalID`. `WaitForApproval` xử lý một cổng mỗi lần — workflow có nhiều cổng thì gọi `approvals, err := temporalcommon.NewApprovals(ctx)` ở đầu workflow và `approvals.Wait(ctx, req)` cho từng cổng; quyết định tới trước khi cổng mở được giữ lại cho đúng cổng đó.
+
+### 7. Chạy song song (fan-out)
+
+`ExecuteParallel` cho tối đa `DefaultMaxParallelActivities` (50) activity chạy cùng lúc. Muốn đổi giới hạn (số âm = không giới hạn) hoặc dừng ngay ở lỗi đầu tiên:
+
+```go
+results, err := temporalcommon.ExecuteParallelWithOptions(ctx, calls,
+    temporalcommon.ParallelOptions{MaxConcurrency: 10, FailFast: true})
+```
+
+Với `FailFast`, activity đang chạy bị huỷ và activity chưa kịp chạy trả về `ErrParallelSkipped`. Hàng nghìn phần tử thì chia lô bằng child workflow.
+
+### 8. Workflow chạy dài (continue-as-new)
+
+```go
+for {
+    if temporalcommon.ShouldContinueAsNew(ctx, temporalcommon.ContinueAsNewOptions{}) {
+        state.Pending = append(state.Pending, temporalcommon.DrainSignals[Item](ctx, "items")...)
+        return temporalcommon.ContinueAsNew(ctx, BatchWorkflow, state) // chờ các handler đang chạy xong
+    }
+    // ... xử lý phần tử tiếp theo ...
+}
+```
+
+Workflow chuyển sang run mới khi server gợi ý hoặc history đạt `DefaultMaxHistoryLength` (10.000 sự kiện). Signal chưa đọc sẽ mất khi continue-as-new — hãy drain chúng vào input của run sau. Không continue-as-new khi saga còn dở.
+
+### 9. Theo dõi SLA
+
+```go
+temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{
+    WarnAfter:        time.Hour,
+    BreachAfter:      4 * time.Hour,
+    OnBreachActivity: PageOnCallActivity, // gọi một lần cho mỗi mức, kèm SLABreach
+})
+```
+
+Timer bền vững ngay trong workflow báo mỗi mức đúng một lần cho mỗi workflow — dù chạy bao nhiêu worker và qua cả restart — và tăng `temporal_common_sla_breach_total{level="warn|breach"}`. Truyền `Since` để tiếp tục tính qua continue-as-new. `RegisterWorkflowWithSLA` (polling) đã deprecated.
+
+### 10. Schedule
+
+```go
+err := temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), DailyReportWorkflow, input,
+    temporalcommon.ScheduleOptions{
+        ScheduleID:     "daily-report",
+        CronExpression: "0 6 * * *",
+        CatchupWindow:  time.Hour,
+    })
+```
+
+`UpsertSchedule` tạo schedule, hoặc cập nhật nó ở các lần deploy sau; schedule đang bị vận hành tạm dừng thì vẫn giữ trạng thái tạm dừng. Có thêm `PauseSchedule`, `UnpauseSchedule`, `TriggerSchedule`. `CreateSchedule` vẫn báo lỗi nếu schedule đã tồn tại.
 
 ---
 
@@ -247,16 +306,19 @@ func TestProcessRequestWorkflow_Compensation(t *testing.T) {
 | Workflow test | TestEnvironment, cover happy/compensation/retry | `xxx_workflow_test.go` |
 | Failure scenario | Activity fail, crash recovery, duplicate execution | `xxx_failure_test.go` |
 
-### Testing approval signal
+### Test approval
 
 ```go
 env.RegisterDelayedCallback(func() {
     env.Env().SignalWorkflow(temporalcommon.ApprovalSignalName, temporalcommon.ApprovalResult{
+        ApprovalID: "req-1",
         Approved:   true,
         ApproverID: "approver@example.com",
     })
 }, 1*time.Hour)
 ```
+
+Test đường Update: `env.Env().UpdateWorkflow(temporalcommon.ApprovalUpdateName, "u-1", callbacks, decision)` — xem `references/testing.md`.
 
 ---
 
@@ -295,6 +357,7 @@ Structured logging qua `go.uber.org/zap` được wire tự động.
 | `temporal_worker_task_slots_available` | Gauge | Số slot trống của worker |
 | `temporal_request` | Counter | Số RPC từ client tới server |
 | `temporal_common_metric_registration_errors_total` | Counter | Metric mà thư viện không đăng ký được — cảnh báo nếu > 0 |
+| `temporal_common_sla_breach_total` | Counter | Các mức SLA do `WatchSLA` báo (label `level`: `warn`, `breach`) |
 
 Tên metric giữ nguyên như Temporal SDK phát ra, tag của SDK thành label (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histogram tính bằng giây. Scraper dùng định dạng OpenMetrics sẽ thấy counter có hậu tố `_total`. Metric của worker chỉ có khi chạy worker thật; test environment của SDK không phát ra chúng.
 
@@ -308,17 +371,22 @@ temporal-common/
 ├── activity/
 │   ├── errors.go             # Error taxonomy (Retryable, Business, Compensation)
 │   ├── idempotency.go        # IdempotencyKey (ổn định theo run)
+│   ├── idempotency_store.go  # ExecuteIdempotent, store in-memory và Redis
 │   └── options.go            # Retry preset (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct với default an toàn
 │   ├── engine.go             # Engine: facade cho Temporal client + worker
 │   ├── health.go             # HealthCheck cho readiness probe
+│   ├── start.go              # StartOrAttach: khởi chạy workflow idempotent
 │   └── shutdown.go           # Graceful shutdown với drain timeout
 ├── workflow/
 │   ├── saga.go               # Saga manager: LIFO compensation, pivot point
 │   ├── versioning.go         # ChangeSet API bọc workflow.GetVersion
-│   ├── approval.go           # WaitForApproval: human gate qua signal
-│   └── scheduler.go          # CreateSchedule, DeleteSchedule
+│   ├── approval.go           # Cổng duyệt: signal + Update, approver, escalation
+│   ├── parallel.go           # ExecuteParallel có giới hạn song song và fail-fast
+│   ├── continueasnew.go      # ShouldContinueAsNew, ContinueAsNew, DrainSignals
+│   ├── sla.go                # WatchSLA: timer SLA trong workflow
+│   └── scheduler.go          # UpsertSchedule, Pause/Unpause/Trigger
 ├── observability/
 │   ├── logging.go            # Adapter Zap → Temporal log.Logger
 │   ├── metrics.go            # Prometheus MetricsHandler
@@ -334,7 +402,7 @@ temporal-common/
     ├── saga-pattern.md       # Chi tiết Saga manager
     ├── versioning.md         # ChangeSet API, naming convention, cleanup
     ├── retry-presets.md      # Bảng giá trị timeout/retry của từng preset
-    ├── testing.md            # Hướng dẫn viết test, test signal approval
+    ├── testing.md            # Hướng dẫn viết test, approval, replay test
     └── observability.md      # Metrics, tracing, search attributes
 ```
 

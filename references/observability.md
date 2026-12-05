@@ -18,6 +18,7 @@ Enable via `Config.Metrics.Enabled = true`. Metrics are registered on a private 
 | `temporal_worker_task_slots_available` | Gauge | Free task slots per worker |
 | `temporal_request` | Counter | Client → server RPCs |
 | `temporal_common_metric_registration_errors_total` | Counter | Metrics this library could not register — alert if > 0 |
+| `temporal_common_sla_breach_total` | Counter | SLA levels raised by `WatchSLA` (label `level`: `warn`, `breach`) |
 
 Names are exactly those the Temporal SDK emits, with its tags as labels (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histograms are in seconds. Scrapers using the OpenMetrics format see counters with a `_total` suffix. Worker metrics come from a real worker; the SDK test environment does not emit them.
 
@@ -71,3 +72,13 @@ workflow.UpsertSearchAttributes(ctx, map[string]interface{}{
 Recommended attribute names (register in Temporal namespace before use):
 - `EntityID` (Keyword) — the main identifier the workflow operates on
 - `Stage` (Keyword): INIT → VALIDATED → AWAITING_APPROVAL → PROCESSING → COMPLETED
+
+## SLA alerting
+
+`temporalcommon.WatchSLA` raises `warn` / `breach` from durable timers inside each workflow — exactly once per workflow and level, regardless of the number of workers — and increments `temporal_common_sla_breach_total`. Alert on it, e.g.:
+
+```promql
+sum by (workflow_type) (increase(temporal_common_sla_breach_total{level="breach"}[5m])) > 0
+```
+
+For completed workflows, `temporal_workflow_endtoend_latency` (histogram) gives the duration distribution per workflow type.
