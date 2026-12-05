@@ -14,8 +14,8 @@ import (
 	"go.temporal.io/sdk/mocks"
 	goworkflow "go.temporal.io/sdk/workflow"
 
-	loandisbursement "github.com/yourorg/temporal-common/examples/loan-disbursement"
-	tctest "github.com/yourorg/temporal-common/testing"
+	loandisbursement "github.com/aupv9/temporal-common/examples/loan-disbursement"
+	tctest "github.com/aupv9/temporal-common/testing"
 )
 
 const fixture = "../examples/loan-disbursement/testdata/histories/happy-path.json"

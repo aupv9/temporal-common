@@ -6,8 +6,8 @@ import (
 
 	"go.temporal.io/sdk/activity"
 
-	temporalcommon "github.com/yourorg/temporal-common"
-	tcactivity "github.com/yourorg/temporal-common/activity"
+	temporalcommon "github.com/aupv9/temporal-common"
+	tcactivity "github.com/aupv9/temporal-common/activity"
 )
 
 // --- Input / Output types ---

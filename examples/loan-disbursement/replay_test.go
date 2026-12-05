@@ -3,8 +3,8 @@ package loandisbursement_test
 import (
 	"testing"
 
-	loandisbursement "github.com/yourorg/temporal-common/examples/loan-disbursement"
-	tctest "github.com/yourorg/temporal-common/testing"
+	loandisbursement "github.com/aupv9/temporal-common/examples/loan-disbursement"
+	tctest "github.com/aupv9/temporal-common/testing"
 )
 
 // TestReplay_RecordedHistories fails if a change to LoanDisbursementWorkflow

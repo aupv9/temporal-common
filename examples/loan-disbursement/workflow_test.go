@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	temporalcommon "github.com/yourorg/temporal-common"
-	tctest "github.com/yourorg/temporal-common/testing"
-	loandisbursement "github.com/yourorg/temporal-common/examples/loan-disbursement"
+	temporalcommon "github.com/aupv9/temporal-common"
+	loandisbursement "github.com/aupv9/temporal-common/examples/loan-disbursement"
+	tctest "github.com/aupv9/temporal-common/testing"
 )
 
 // ---------------------------------------------------------------------------

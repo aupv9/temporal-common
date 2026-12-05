@@ -4,8 +4,8 @@ import (
 	"context"
 	"log"
 
-	temporalcommon "github.com/yourorg/temporal-common"
-	loandisbursement "github.com/yourorg/temporal-common/examples/loan-disbursement"
+	temporalcommon "github.com/aupv9/temporal-common"
+	loandisbursement "github.com/aupv9/temporal-common/examples/loan-disbursement"
 )
 
 func main() {

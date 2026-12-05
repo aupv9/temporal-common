@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yourorg/temporal-common/activity"
+	"github.com/aupv9/temporal-common/activity"
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -248,8 +248,8 @@ var compensationActivityOptions = workflow.ActivityOptions{
 		InitialInterval:        5 * time.Second,
 		BackoffCoefficient:     2.0,
 		MaximumInterval:        5 * time.Minute,
-		MaximumAttempts:        0,    // unlimited
-		NonRetryableErrorTypes: nil,  // no extra types; errors flagged non-retryable still stop retries
+		MaximumAttempts:        0,   // unlimited
+		NonRetryableErrorTypes: nil, // no extra types; errors flagged non-retryable still stop retries
 	},
 }
 

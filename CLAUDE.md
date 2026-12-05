@@ -127,7 +127,7 @@ func SubmitActivity(ctx context.Context, input SubmitInput) error {
 ## Quick Reference
 
 ```go
-import temporalcommon "github.com/yourorg/temporal-common"
+import temporalcommon "github.com/aupv9/temporal-common"
 
 // Bootstrap
 engine, _ := temporalcommon.New(temporalcommon.Config{...})

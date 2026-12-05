@@ -5,7 +5,7 @@ import (
 
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/yourorg/temporal-common/activity"
+	"github.com/aupv9/temporal-common/activity"
 )
 
 // SLABreachMetric is the counter WatchSLA increments (labels: level plus the

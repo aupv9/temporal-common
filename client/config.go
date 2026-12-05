@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/yourorg/temporal-common/codec"
-	"github.com/yourorg/temporal-common/observability"
+	"github.com/aupv9/temporal-common/codec"
+	"github.com/aupv9/temporal-common/observability"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/interceptor"
 )

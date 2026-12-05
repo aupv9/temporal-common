@@ -13,9 +13,9 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	goworkflow "go.temporal.io/sdk/workflow"
 
-	"github.com/yourorg/temporal-common/observability"
-	tctest "github.com/yourorg/temporal-common/testing"
-	"github.com/yourorg/temporal-common/workflow"
+	"github.com/aupv9/temporal-common/observability"
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 var slaRaised []workflow.SLABreach

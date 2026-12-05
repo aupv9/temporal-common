@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 
-	"github.com/yourorg/temporal-common/activity"
+	"github.com/aupv9/temporal-common/activity"
 )
 
 // storeUnderTest pairs a store with a way to advance its clock, so the same

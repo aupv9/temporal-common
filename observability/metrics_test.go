@@ -14,7 +14,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/yourorg/temporal-common/observability"
+	"github.com/aupv9/temporal-common/observability"
 )
 
 // sample is a flattened view of one exported series.

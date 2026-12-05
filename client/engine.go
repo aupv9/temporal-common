@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/aupv9/temporal-common/observability"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/yourorg/temporal-common/observability"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"go.uber.org/zap"
@@ -24,8 +24,8 @@ type Engine struct {
 	tracingShutdown func(context.Context) error
 	logger          *zap.Logger
 	metricsRegistry *prometheus.Registry // non-nil when Metrics.Enabled = true
-	slaEntries      []slaEntry            // registered SLA configs, populated by RegisterWorkflowWithSLA
-	shutdownOnce    sync.Once             // guards Shutdown so Start + an explicit Shutdown don't double-stop
+	slaEntries      []slaEntry           // registered SLA configs, populated by RegisterWorkflowWithSLA
+	shutdownOnce    sync.Once            // guards Shutdown so Start + an explicit Shutdown don't double-stop
 }
 
 // New creates an Engine from the given Config, wiring in authentication (mTLS

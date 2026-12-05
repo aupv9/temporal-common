@@ -3,9 +3,9 @@ package workflow_test
 import (
 	"testing"
 
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
-	tctest "github.com/yourorg/temporal-common/testing"
-	"github.com/yourorg/temporal-common/workflow"
 	goworkflow "go.temporal.io/sdk/workflow"
 )
 
@@ -14,9 +14,9 @@ import (
 // ---------------------------------------------------------------------------
 
 type versioningResult struct {
-	ExtraCheckEnabled    bool
-	NotifyEnabled   bool
-	ExtraCheckVersion    int
+	ExtraCheckEnabled bool
+	NotifyEnabled     bool
+	ExtraCheckVersion int
 }
 
 func changeSetWorkflow(ctx goworkflow.Context) (versioningResult, error) {
@@ -26,9 +26,9 @@ func changeSetWorkflow(ctx goworkflow.Context) (versioningResult, error) {
 	changes.Define("new-notify-step", 1)
 
 	return versioningResult{
-		ExtraCheckEnabled:  changes.IsEnabled("add-extra-check"),
-		NotifyEnabled: changes.IsEnabled("new-notify-step"),
-		ExtraCheckVersion:  int(changes.Version("add-extra-check")),
+		ExtraCheckEnabled: changes.IsEnabled("add-extra-check"),
+		NotifyEnabled:     changes.IsEnabled("new-notify-step"),
+		ExtraCheckVersion: int(changes.Version("add-extra-check")),
 	}, nil
 }
 

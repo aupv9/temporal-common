@@ -3,7 +3,7 @@ package paymentsaga
 import (
 	"fmt"
 
-	temporalcommon "github.com/yourorg/temporal-common"
+	temporalcommon "github.com/aupv9/temporal-common"
 	"go.temporal.io/sdk/workflow"
 )
 

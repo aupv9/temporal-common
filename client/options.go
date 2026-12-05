@@ -16,12 +16,12 @@ import (
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 
-	"github.com/yourorg/temporal-common/codec"
-	"github.com/yourorg/temporal-common/observability"
+	"github.com/aupv9/temporal-common/codec"
+	"github.com/aupv9/temporal-common/observability"
 )
 
 // tracerName is the OpenTelemetry instrumentation name of the Temporal spans.
-const tracerName = "github.com/yourorg/temporal-common"
+const tracerName = "github.com/aupv9/temporal-common"
 
 // clientExtras carries what buildClientOptions created besides the options.
 type clientExtras struct {

@@ -39,7 +39,7 @@ ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ## Cài đặt
 
 ```bash
-go get github.com/yourorg/temporal-common
+go get github.com/aupv9/temporal-common
 ```
 
 ---
@@ -51,7 +51,7 @@ package main
 
 import (
     "context"
-    tc "github.com/yourorg/temporal-common"
+    tc "github.com/aupv9/temporal-common"
 )
 
 func main() {

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	sdktemporal "go.temporal.io/sdk/temporal"
 
-	"github.com/yourorg/temporal-common/activity"
+	"github.com/aupv9/temporal-common/activity"
 )
 
 // ---------------------------------------------------------------------------

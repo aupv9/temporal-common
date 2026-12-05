@@ -13,7 +13,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/yourorg/temporal-common/activity"
+	"github.com/aupv9/temporal-common/activity"
 )
 
 var (

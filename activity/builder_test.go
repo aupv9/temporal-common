@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/yourorg/temporal-common/activity"
+	"github.com/aupv9/temporal-common/activity"
 )
 
 func TestNewOptionsBuilder_DefaultValues(t *testing.T) {
@@ -114,12 +114,12 @@ func TestOptionsBuilder_WithInitialAndMaxInterval(t *testing.T) {
 func TestOptionsBuilder_Fluent_Chaining(t *testing.T) {
 	// Verify all methods can be chained and the result is consistent.
 	opts := activity.NewOptionsBuilder().
-		WithScheduleToClose(15 * time.Minute).
-		WithStartToClose(5 * time.Minute).
-		WithHeartbeat(60 * time.Second).
+		WithScheduleToClose(15*time.Minute).
+		WithStartToClose(5*time.Minute).
+		WithHeartbeat(60*time.Second).
 		WithMaxAttempts(7).
 		WithInitialInterval(time.Second).
-		WithMaxInterval(2 * time.Minute).
+		WithMaxInterval(2*time.Minute).
 		WithBackoffCoefficient(3.0).
 		WithNonRetryableErrors("ErrA", "ErrB").
 		Build()

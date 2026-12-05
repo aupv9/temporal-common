@@ -22,9 +22,9 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 
-	temporalcommon "github.com/yourorg/temporal-common"
-	loandisbursement "github.com/yourorg/temporal-common/examples/loan-disbursement"
-	tctest "github.com/yourorg/temporal-common/testing"
+	temporalcommon "github.com/aupv9/temporal-common"
+	loandisbursement "github.com/aupv9/temporal-common/examples/loan-disbursement"
+	tctest "github.com/aupv9/temporal-common/testing"
 )
 
 func TestRecordHistories(t *testing.T) {

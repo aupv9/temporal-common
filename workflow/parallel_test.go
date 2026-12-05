@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tctest "github.com/yourorg/temporal-common/testing"
-	"github.com/yourorg/temporal-common/workflow"
 	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
 )
@@ -19,10 +19,10 @@ import (
 // Stub activities for parallel tests
 // ---------------------------------------------------------------------------
 
-func enrichAActivity(_ context.Context) (string, error)     { return "enrich-a", nil }
-func enrichBActivity(_ context.Context) (string, error)     { return "enrich-b", nil }
-func enrichCActivity(_ context.Context) (string, error)     { return "enrich-c", nil }
-func enrichFailActivity(_ context.Context) (string, error)  { return "", nil }
+func enrichAActivity(_ context.Context) (string, error)    { return "enrich-a", nil }
+func enrichBActivity(_ context.Context) (string, error)    { return "enrich-b", nil }
+func enrichCActivity(_ context.Context) (string, error)    { return "enrich-c", nil }
+func enrichFailActivity(_ context.Context) (string, error) { return "", nil }
 
 // ---------------------------------------------------------------------------
 // Test workflows

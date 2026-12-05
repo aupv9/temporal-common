@@ -16,10 +16,10 @@
 package temporalcommon
 
 import (
-	"github.com/yourorg/temporal-common/activity"
-	"github.com/yourorg/temporal-common/client"
-	"github.com/yourorg/temporal-common/codec"
-	wf "github.com/yourorg/temporal-common/workflow"
+	"github.com/aupv9/temporal-common/activity"
+	"github.com/aupv9/temporal-common/client"
+	"github.com/aupv9/temporal-common/codec"
+	wf "github.com/aupv9/temporal-common/workflow"
 	"go.temporal.io/sdk/workflow"
 )
 

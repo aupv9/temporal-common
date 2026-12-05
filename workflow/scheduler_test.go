@@ -15,7 +15,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
 
-	"github.com/yourorg/temporal-common/workflow"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 func scheduledReportWorkflow(_ goworkflow.Context, _ string) error { return nil }

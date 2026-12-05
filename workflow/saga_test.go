@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tctest "github.com/yourorg/temporal-common/testing"
-	"github.com/yourorg/temporal-common/workflow"
 	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
 )
@@ -19,12 +19,12 @@ import (
 // Real implementations live in consuming services.
 // ---------------------------------------------------------------------------
 
-func stepAActivity(_ context.Context) (string, error)          { return "result-a", nil }
-func stepBActivity(_ context.Context) (string, error)          { return "result-b", nil }
-func stepCActivity(_ context.Context) (string, error)          { return "result-c", nil }
-func rollbackAActivity(_ context.Context, _ string) error      { return nil }
-func rollbackBActivity(_ context.Context, _ string) error      { return nil }
-func rollbackCActivity(_ context.Context, _ string) error      { return nil }
+func stepAActivity(_ context.Context) (string, error)     { return "result-a", nil }
+func stepBActivity(_ context.Context) (string, error)     { return "result-b", nil }
+func stepCActivity(_ context.Context) (string, error)     { return "result-c", nil }
+func rollbackAActivity(_ context.Context, _ string) error { return nil }
+func rollbackBActivity(_ context.Context, _ string) error { return nil }
+func rollbackCActivity(_ context.Context, _ string) error { return nil }
 
 // activityOptions provides minimal timeouts so the test env does not complain.
 var activityOptions = goworkflow.ActivityOptions{StartToCloseTimeout: 5 * time.Second}

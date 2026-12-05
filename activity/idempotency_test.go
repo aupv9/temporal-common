@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	goactivity "go.temporal.io/sdk/activity"
 
-	tc "github.com/yourorg/temporal-common/activity"
+	tc "github.com/aupv9/temporal-common/activity"
 )
 
 // makeInfo builds an activity.Info for testing without referencing internal types.

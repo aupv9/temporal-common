@@ -97,7 +97,7 @@ temporalcommon.New()              # client factory
 temporalcommon.NewSaga()          # saga manager
 temporalcommon.NewChangeSet()     # versioning helper
 temporalcommon.WithXxxOptions()   # activity option presets
-tctest.NewTestEnvironment(t)        # testing (package github.com/yourorg/temporal-common/testing)
+tctest.NewTestEnvironment(t)        # testing (package github.com/aupv9/temporal-common/testing)
 ```
 
 ### Error taxonomy — luôn dùng types này
@@ -282,7 +282,7 @@ func SubmitActivity(ctx context.Context, input SubmitInput) error {
 ## Quick Reference — Hay dùng nhất
 
 ```go
-import temporalcommon "github.com/yourorg/temporal-common"
+import temporalcommon "github.com/aupv9/temporal-common"
 
 // Bootstrap
 engine, _ := temporalcommon.New(temporalcommon.Config{...})

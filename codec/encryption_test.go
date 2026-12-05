@@ -16,7 +16,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
-	"github.com/yourorg/temporal-common/codec"
+	"github.com/aupv9/temporal-common/codec"
 )
 
 func newKey(t *testing.T) []byte {

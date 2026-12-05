@@ -11,8 +11,8 @@ import (
 	"go.temporal.io/sdk/converter"
 	goworkflow "go.temporal.io/sdk/workflow"
 
-	tctest "github.com/yourorg/temporal-common/testing"
-	"github.com/yourorg/temporal-common/workflow"
+	tctest "github.com/aupv9/temporal-common/testing"
+	"github.com/aupv9/temporal-common/workflow"
 )
 
 func canStepActivity(_ context.Context, i int) (int, error) { return i, nil }

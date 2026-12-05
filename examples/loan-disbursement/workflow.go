@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	temporalcommon "github.com/yourorg/temporal-common"
+	temporalcommon "github.com/aupv9/temporal-common"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -20,10 +20,10 @@ const TaskQueue = "loan-disbursement"
 
 // LoanDisbursementInput is the workflow's starting payload.
 type LoanDisbursementInput struct {
-	LoanID        string
-	BorrowerID    string
-	Amount        float64
-	AccountNumber string
+	LoanID           string
+	BorrowerID       string
+	Amount           float64
+	AccountNumber    string
 	RequiresApproval bool
 }
 

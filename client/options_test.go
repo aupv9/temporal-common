@@ -21,8 +21,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
 
-	"github.com/yourorg/temporal-common/codec"
-	"github.com/yourorg/temporal-common/observability"
+	"github.com/aupv9/temporal-common/codec"
+	"github.com/aupv9/temporal-common/observability"
 )
 
 func baseConfig() Config {
