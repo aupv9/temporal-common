@@ -13,6 +13,7 @@ temporal-common/
 ├── workflow/         # Saga, versioning, approval, parallel, continue-as-new, SLA, scheduler
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
 ├── testing/          # Test environment, mock builder, assertions, replay tests
+├── integration/      # Test với Temporal dev server + Redis thật (-tags integration)
 ├── examples/
 │   ├── loan-disbursement/   # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
 │   └── payment-saga/        # Ví dụ saga tối giản (domain thanh toán)
@@ -90,6 +91,8 @@ Mọi feature PHẢI có 3 loại test:
 - **Unit test**: logic thuần, không cần Temporal
 - **Workflow test**: dùng TestEnvironment, cover happy/compensation/retry path
 - **Failure scenario test**: activity fail, orchestrator crash, compensation fail, duplicate execution
+
+Tính năng phụ thuộc hành vi của server thật (Update, schedule, history length, codec, shutdown, Redis) PHẢI có thêm **integration test** trong `integration/` (`make redis-up && make test-integration`).
 
 Workflow đã có running instances PHẢI có **replay test**: `tctest.ReplayHistoriesFromDir(t, "testdata/histories", MyWorkflow)` với history thật (xem `references/testing.md`).
 
@@ -175,3 +178,7 @@ temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), MyWorkfl
 key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx)) // ổn định qua retry, duy nhất theo run
 err := temporalcommon.ExecuteIdempotent(ctx, store, key, &result, fn)
 ```
+
+## Trước khi push
+
+`make lint test` phải sạch (CI chạy cùng version golangci-lint). Thay đổi người dùng thấy được → ghi vào `## [Unreleased]` trong `CHANGELOG.md`; breaking change ghi dưới **Breaking**. Quy trình release: `CONTRIBUTING.md`.

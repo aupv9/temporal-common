@@ -107,6 +107,29 @@ func TestReplay(t *testing.T) {
 - `examples/loan-disbursement/record_histories_test.go` records fixtures from a local dev server (`testsuite.StartDevServer`): `go test -tags record_histories -run TestRecordHistories ./examples/loan-disbursement/`.
 - When replay fails after an intended change, add a version guard — do not just re-record. Re-record only once old executions have drained and the guard is removed.
 
+## Integration Tests
+
+The SDK test environment does not run Update validators against a server, does not support schedules, reports a history length of 0, never stores payloads and has no real worker. `integration/` (build tag `integration`) covers those against a Temporal dev server started once per package with `testsuite.StartDevServer`, plus a real Redis:
+
+| Test | Proves |
+|---|---|
+| `TestEngine_RunsWorkflowAndExportsSDKMetrics` | SDK metrics reach `/metrics` with labels |
+| `TestStartOrAttach_AgainstRealServer` | Attach while running; no re-run after completion |
+| `TestShutdown_LetsInFlightActivityFinish` | `ShutdownTimeout` drains in-flight activities |
+| `TestSaga_CompensatesOnCancellation` | Cancelling a workflow runs its compensations |
+| `TestApproval_UpdateValidatorRejectsBeforeHistory` | Rejected decisions never reach history |
+| `TestUpsertSchedule_CreateUpdatePauseTrigger` | Upsert on redeploy keeps a paused schedule paused |
+| `TestContinueAsNew_UsesRealHistoryLength` | Continue-as-new triggers on real history and carries state |
+| `TestEncryption_*` | No plaintext payloads or failure messages in stored history |
+| `TestRedisStore_*`, `TestExecuteIdempotent_ConcurrentAttemptsRunOnceWithRedis` | Lua owner checks, lease expiry, one side effect under concurrency |
+
+```bash
+make redis-up            # docker run redis:7-alpine on :6379
+make test-integration    # REDIS_ADDR=localhost:6379 INTEGRATION_REQUIRE_REDIS=1 go test -tags integration ./integration/
+```
+
+Conventions: every test uses its own task queue and IDs (`uniqueName(t)`), runs its own `Engine` (`startEngine`), and Redis tests use a unique key prefix that is deleted afterwards. Without `REDIS_ADDR` the Redis tests skip, unless `INTEGRATION_REQUIRE_REDIS=1` (set in CI).
+
 ## How AssertCompensationOrder Works
 
 `TrackCompensations()` installs an `OnActivityStarted` listener that records every activity name in execution order into `te.compensationOrder`. `AssertCompensationOrder` keeps only the executions of the activities you pass (forward steps and DLQ sinks are ignored) and verifies they ran in exactly that order and number.

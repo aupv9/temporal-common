@@ -3,7 +3,9 @@
 > Thư viện Go cung cấp **production-ready foundation** cho [Temporal](https://temporal.io) workflow engine.
 > Project mới chỉ cần viết business logic — không phải boilerplate.
 
-[![Go Version](https://img.shields.io/badge/go-1.22+-blue.svg)](https://golang.org)
+[![CI](https://github.com/aupv9/temporal-common/actions/workflows/ci.yml/badge.svg)](https://github.com/aupv9/temporal-common/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/aupv9/temporal-common.svg)](https://pkg.go.dev/github.com/aupv9/temporal-common)
+[![Go Version](https://img.shields.io/badge/go-1.26+-blue.svg)](https://go.dev/dl/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **[🇺🇸 English](README.md)**
@@ -41,6 +43,8 @@ ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ```bash
 go get github.com/aupv9/temporal-common
 ```
+
+Yêu cầu Go 1.26+ (Temporal Go SDK v1.52). Trước v1.0.0, API có thể thay đổi giữa các bản minor — xem [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -354,6 +358,16 @@ func TestReplay(t *testing.T) {
 
 Lấy fixture bằng `tctest.ExportHistory(ctx, client, workflowID, runID, path)`. `examples/loan-disbursement/record_histories_test.go` ghi chúng từ một dev server cục bộ (`go test -tags record_histories ...`).
 
+### Integration test
+
+`integration/` chạy thư viện với Temporal dev server thật (tự tải về) và Redis: validator của Update, schedule, continue-as-new theo độ dài history thật, payload đã mã hoá trong history lưu trên server, graceful shutdown, metrics và Redis idempotency store.
+
+```bash
+make redis-up && make test-integration
+```
+
+Xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết toàn bộ lệnh phát triển và quy trình release.
+
 ---
 
 ## Observability
@@ -438,6 +452,9 @@ temporal-common/
 ├── examples/
 │   ├── loan-disbursement/    # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval + replay test
 │   └── payment-saga/         # Demo saga compensation tối giản (domain thanh toán)
+├── integration/              # Test với Temporal dev server và Redis thật (-tags integration)
+├── .github/                  # CI, workflow release, Dependabot
+├── Makefile                  # test, lint, test-integration, vuln, record-histories
 └── references/
     ├── saga-pattern.md       # Chi tiết Saga manager
     ├── versioning.md         # ChangeSet API, naming convention, cleanup
@@ -539,6 +556,12 @@ if someCondition {
 
 ---
 
+## Đóng góp
+
+Xem [CONTRIBUTING.md](CONTRIBUTING.md). Các thay đổi được ghi trong [CHANGELOG.md](CHANGELOG.md).
+
+---
+
 ## License
 
-MIT
+[MIT](LICENSE)

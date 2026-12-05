@@ -1,0 +1,87 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until v1.0.0, minor
+versions may contain breaking changes; they are always listed under
+**Breaking**.
+
+## [Unreleased]
+
+First tagged release, planned as v0.1.0. Earlier code was only available as
+untagged commits under the placeholder module path; the list below is what
+changed for anyone who used those commits.
+
+### Breaking
+
+- Module path is now `github.com/aupv9/temporal-common` (was
+  `github.com/yourorg/temporal-common`). Update imports.
+- Go 1.26 or newer is required (Temporal Go SDK v1.52).
+- `Saga.SetPivot` must be called **after** the pivot step succeeds. A later
+  failure no longer rolls back the steps before the pivot; it compensates the
+  steps after it and reports a `PastPivot` event (with `SkippedSteps`) to the
+  DLQ handler for forward recovery.
+- `IdempotencyKey` is `{WorkflowID}/{RunID}/{ActivityID}`, stable across
+  retries. `IdempotencyStore` gains `Acquire`, `Extend` and `Release`.
+  `NewRedisIdempotencyStore` takes a go-redis v9 client; `RedisClient` and
+  `ErrRedisNil` are removed.
+- `StartOrAttach` uses `REJECT_DUPLICATE` and never re-runs a finished
+  workflow ID; it reports `AlreadyRunning` or `AlreadyClosed`.
+- Exported metric names are the names the SDK emits (e.g.
+  `temporal_workflow_completed`), with SDK tags as labels.
+- `ExecuteParallel` runs at most 50 activities at a time (was unbounded).
+- `WaitForApproval` ignores decisions addressed to another `ApprovalID`.
+- When tracing is configured, the Temporal OpenTelemetry interceptor is added
+  automatically. Projects that pass their own tracing interceptor must set
+  `DisableTemporalTracingInterceptor` to avoid duplicate spans.
+
+### Added
+
+- Approvals: decisions matched by `ApprovalID`, `Approvers` allow-list,
+  escalation (`EscalateAfter` / `OnEscalate`), `NewApprovals` for several
+  gates, and `SubmitApproval` over the workflow Update API — invalid decisions
+  are rejected synchronously and never reach history.
+- `ExecuteParallelWithOptions` with `MaxConcurrency` and `FailFast`.
+- Continue-as-new helpers: `ShouldContinueAsNew`, `ContinueAsNew` (waits for
+  running handlers) and `DrainSignals`.
+- `WatchSLA`: warn/breach levels from durable timers inside the workflow,
+  counted in `temporal_common_sla_breach_total`.
+- Schedules: `UpsertSchedule` (safe on every deploy, keeps a paused schedule
+  paused), overlap policy, `CatchupWindow`, `PauseOnFailure`, and
+  `PauseSchedule` / `UnpauseSchedule` / `TriggerSchedule`.
+- Security: `Config.APIKey` / `APIKeyFunc` (Temporal Cloud), mTLS client
+  certificates reloaded from disk on rotation, AES-256-GCM payload encryption
+  with key rotation (`Config.Encryption`, also covering failure messages and
+  stack traces), and a codec server handler for the Temporal UI/CLI.
+- Replay testing: `ReplayHistoriesFromDir`, `ReplayHistoryFile`,
+  `ExportHistory`, with recorded histories for the loan-disbursement example.
+- Integration test suite (`-tags integration`) against a Temporal dev server
+  and Redis.
+- CI (lint, unit tests on the minimum and latest Go, integration tests,
+  govulncheck), a tag-driven release workflow and Dependabot.
+- `WithExternalAPIOptions` (generic name for the external-API retry preset).
+
+### Fixed
+
+- A cancelled workflow now runs its saga compensations and DLQ handler
+  (they ran on the cancelled context, so nothing was compensated).
+- `ExecuteIdempotent` claims the key with an owner-scoped, renewed lease, so
+  concurrent attempts execute the side effect once; store errors fail the
+  attempt (retryable) instead of being ignored.
+- Graceful shutdown waits up to `ShutdownTimeout` for in-flight activities
+  (it was passed nowhere, so activities were cut off on every deploy).
+- Metrics were registered under names the SDK never emits and stayed at zero.
+- The metrics HTTP server sets `ReadHeaderTimeout`.
+- `AssertCompensationOrder` ignores activities that are not listed.
+
+### Deprecated
+
+- `WithFinancialAPIOptions` — use `WithExternalAPIOptions`.
+- `IdempotencyKeyNoRetry` — use `IdempotencyKey`.
+- `RegisterWorkflowWithSLA` / `SLAConfig` — use `WatchSLA` inside the workflow.
+
+### Security
+
+- Upgraded the Temporal Go SDK (v1.28 → v1.52), gRPC, golang.org/x/net and
+  OpenTelemetry, resolving vulnerabilities reported by govulncheck in code
+  paths the library uses (gRPC transport, OTel resource detection).

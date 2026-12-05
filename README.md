@@ -3,7 +3,9 @@
 > Production-ready Go foundation library for [Temporal](https://temporal.io) workflow engine.
 > New projects write only business logic — not boilerplate.
 
-[![Go Version](https://img.shields.io/badge/go-1.22+-blue.svg)](https://golang.org)
+[![CI](https://github.com/aupv9/temporal-common/actions/workflows/ci.yml/badge.svg)](https://github.com/aupv9/temporal-common/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/aupv9/temporal-common.svg)](https://pkg.go.dev/github.com/aupv9/temporal-common)
+[![Go Version](https://img.shields.io/badge/go-1.26+-blue.svg)](https://go.dev/dl/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **[🇻🇳 Tiếng Việt](README.vi.md)**
@@ -41,6 +43,8 @@ ctx = temporalcommon.WithExternalAPIOptions(ctx)
 ```bash
 go get github.com/aupv9/temporal-common
 ```
+
+Requires Go 1.26+ (Temporal Go SDK v1.52). The API may change between minor versions until v1.0.0 — see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -336,6 +340,14 @@ func TestReplay(t *testing.T) {
 
 Capture fixtures with `tctest.ExportHistory(ctx, client, workflowID, runID, path)`. `examples/loan-disbursement/record_histories_test.go` records them from a local dev server (`go test -tags record_histories ...`).
 
+**Integration tests** — `integration/` runs the library against a real Temporal dev server (downloaded automatically) and Redis: Update validators, schedules, continue-as-new on real history length, encrypted payloads in stored history, graceful shutdown, metrics and the Redis idempotency store.
+
+```bash
+make redis-up && make test-integration
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for all development commands and the release process.
+
 ---
 
 ## Observability
@@ -420,6 +432,9 @@ temporal-common/
 ├── examples/
 │   ├── loan-disbursement/    # Full domain sample (lending): saga + versioning + approval + replay test
 │   └── payment-saga/         # Minimal saga compensation demo (payment domain)
+├── integration/              # Tests against a real Temporal dev server and Redis (-tags integration)
+├── .github/                  # CI, release workflow, Dependabot
+├── Makefile                  # test, lint, test-integration, vuln, record-histories
 └── references/
     ├── saga-pattern.md
     ├── versioning.md
@@ -466,6 +481,12 @@ func SubmitActivity(ctx context.Context, input SubmitInput) error {
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+---
+
 ## License
 
-MIT
+[MIT](LICENSE)

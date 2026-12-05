@@ -31,11 +31,13 @@ Project dùng library chỉ cần:
 
 ```
 temporal-common/
-├── client/           # Factory, config, health check, graceful shutdown
+├── client/           # Factory, config, API key / mTLS, health check, graceful shutdown
+├── codec/            # Payload encryption (AES-256-GCM), codec server
 ├── activity/         # Retry presets, error taxonomy, idempotency helpers
-├── workflow/         # Saga manager, versioning, approval pattern, scheduler
+├── workflow/         # Saga, versioning, approval, parallel, continue-as-new, SLA, scheduler
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
-├── testing/          # Test environment, mock builder, assertions
+├── testing/          # Test environment, mock builder, assertions, replay tests
+├── integration/      # Test với Temporal dev server + Redis thật (-tags integration)
 ├── examples/
 │   ├── loan-disbursement/   # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
 │   └── payment-saga/        # Ví dụ saga tối giản (domain thanh toán)
@@ -46,7 +48,7 @@ temporal-common/
 - `references/saga-pattern.md` — Saga manager internals, compensation stack, pivot point
 - `references/versioning.md` — ChangeSet API, migration strategy, cleanup guide
 - `references/retry-presets.md` — Tất cả preset definitions, default NonRetryableErrorTypes
-- `references/testing.md` — TestEnvironment API, mock patterns, assertion helpers
+- `references/testing.md` — TestEnvironment API, mock patterns, assertion helpers, replay & integration test
 - `references/observability.md` — Metrics list, tracing spans, log fields chuẩn, SLA alerting
 - `references/security.md` — API key, mTLS rotation, payload encryption, codec server
 
@@ -208,6 +210,8 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
    - Compensation fail → DLQ + human required flag
    - Duplicate execution → idempotency đảm bảo
 ```
+
+Hành vi phụ thuộc server thật (Update validator, schedule, history length, codec, shutdown, Redis) → thêm **integration test** trong `integration/` (`make redis-up && make test-integration`). Workflow đã có running instances → **replay test**. Trước khi push: `make lint test`.
 
 **Test helpers — luôn dùng, không mock thủ công:**
 ```go
