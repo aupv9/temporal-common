@@ -342,6 +342,18 @@ env.RegisterDelayedCallback(func() {
 
 Test đường Update: `env.Env().UpdateWorkflow(temporalcommon.ApprovalUpdateName, "u-1", callbacks, decision)` — xem `references/testing.md`.
 
+### Replay test
+
+Lưu history thật của từng loại workflow trong `testdata/histories` và replay trong CI, để thay đổi nào làm hỏng các execution đang chạy sẽ làm fail build:
+
+```go
+func TestReplay(t *testing.T) {
+    tctest.ReplayHistoriesFromDir(t, "testdata/histories", ProcessRequestWorkflow)
+}
+```
+
+Lấy fixture bằng `tctest.ExportHistory(ctx, client, workflowID, runID, path)`. `examples/loan-disbursement/record_histories_test.go` ghi chúng từ một dev server cục bộ (`go test -tags record_histories ...`).
+
 ---
 
 ## Observability
@@ -421,9 +433,10 @@ temporal-common/
 ├── testing/
 │   ├── environment.go        # TestEnvironment bọc testsuite
 │   ├── mock.go               # Fluent MockActivity builder
-│   └── assertions.go         # AssertActivityCalled, AssertCompensationOrder
+│   ├── assertions.go         # AssertActivityCalled, AssertCompensationOrder
+│   └── replay.go             # ReplayHistoriesFromDir, ExportHistory
 ├── examples/
-│   ├── loan-disbursement/    # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
+│   ├── loan-disbursement/    # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval + replay test
 │   └── payment-saga/         # Demo saga compensation tối giản (domain thanh toán)
 └── references/
     ├── saga-pattern.md       # Chi tiết Saga manager

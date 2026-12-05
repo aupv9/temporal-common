@@ -326,6 +326,16 @@ func TestProcessRequestWorkflow_Compensation(t *testing.T) {
 2. **Workflow test** — `TestEnvironment`, cover happy / compensation / retry paths
 3. **Failure scenario test** — activity failure, crash recovery, duplicate execution
 
+**Replay test** — keep real histories of each workflow type in `testdata/histories` and replay them in CI, so a change that would break running executions fails the build:
+
+```go
+func TestReplay(t *testing.T) {
+    tctest.ReplayHistoriesFromDir(t, "testdata/histories", ProcessRequestWorkflow)
+}
+```
+
+Capture fixtures with `tctest.ExportHistory(ctx, client, workflowID, runID, path)`. `examples/loan-disbursement/record_histories_test.go` records them from a local dev server (`go test -tags record_histories ...`).
+
 ---
 
 ## Observability
@@ -405,9 +415,10 @@ temporal-common/
 ├── testing/
 │   ├── environment.go        # TestEnvironment wrapping testsuite
 │   ├── mock.go               # Fluent MockActivity builder
-│   └── assertions.go         # AssertActivityCalled, AssertCompensationOrder
+│   ├── assertions.go         # AssertActivityCalled, AssertCompensationOrder
+│   └── replay.go             # ReplayHistoriesFromDir, ExportHistory
 ├── examples/
-│   ├── loan-disbursement/    # Full domain sample (lending): saga + versioning + approval
+│   ├── loan-disbursement/    # Full domain sample (lending): saga + versioning + approval + replay test
 │   └── payment-saga/         # Minimal saga compensation demo (payment domain)
 └── references/
     ├── saga-pattern.md

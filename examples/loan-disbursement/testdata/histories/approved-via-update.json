@@ -1,0 +1,932 @@
+{
+  "events":  [
+    {
+      "eventId":  "1",
+      "eventTime":  "2026-12-05T02:28:37.570846Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
+      "taskId":  "1048709",
+      "workflowExecutionStartedEventAttributes":  {
+        "workflowType":  {
+          "name":  "LoanDisbursementWorkflow"
+        },
+        "taskQueue":  {
+          "name":  "loan-disbursement",
+          "kind":  "TASK_QUEUE_KIND_NORMAL"
+        },
+        "input":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJMb2FuSUQiOiJsb2FuLTAwMyIsIkJvcnJvd2VySUQiOiJib3Jyb3dlci00MiIsIkFtb3VudCI6NTAwMDAsIkFjY291bnROdW1iZXIiOiJBQ0MtMTIzNDU2NzgiLCJSZXF1aXJlc0FwcHJvdmFsIjp0cnVlfQ=="
+            }
+          ]
+        },
+        "workflowExecutionTimeout":  "0s",
+        "workflowRunTimeout":  "0s",
+        "workflowTaskTimeout":  "10s",
+        "originalExecutionRunId":  "01a24408-3242-7ce0-a8b2-d0d993133ff9",
+        "identity":  "history-recorder",
+        "firstExecutionRunId":  "01a24408-3242-7ce0-a8b2-d0d993133ff9",
+        "attempt":  1,
+        "firstWorkflowTaskBackoff":  "0s",
+        "header":  {},
+        "workflowId":  "replay-approved-via-update"
+      }
+    },
+    {
+      "eventId":  "2",
+      "eventTime":  "2026-12-05T02:28:37.571058Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048710",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "loan-disbursement",
+          "kind":  "TASK_QUEUE_KIND_NORMAL"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "3",
+      "eventTime":  "2026-12-05T02:28:37.575054Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048715",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "2",
+        "identity":  "history-recorder",
+        "requestId":  "74abbca9-0411-4597-925c-6519e474973c",
+        "historySizeBytes":  "425",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "4",
+      "eventTime":  "2026-12-05T02:28:37.581053Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048720",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "2",
+        "startedEventId":  "3",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {
+          "langUsedFlags":  [
+            3,
+            1
+          ],
+          "sdkName":  "temporal-go",
+          "sdkVersion":  "1.27.0"
+        },
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "5",
+      "eventTime":  "2026-12-05T02:28:37.581169Z",
+      "eventType":  "EVENT_TYPE_MARKER_RECORDED",
+      "taskId":  "1048721",
+      "markerRecordedEventAttributes":  {
+        "markerName":  "Version",
+        "details":  {
+          "change-id":  {
+            "payloads":  [
+              {
+                "metadata":  {
+                  "encoding":  "anNvbi9wbGFpbg=="
+                },
+                "data":  "ImFkZC1reWMtc2NvcmUtY2hlY2stMjAyNC0wMSI="
+              }
+            ]
+          },
+          "version":  {
+            "payloads":  [
+              {
+                "metadata":  {
+                  "encoding":  "anNvbi9wbGFpbg=="
+                },
+                "data":  "MQ=="
+              }
+            ]
+          }
+        },
+        "workflowTaskCompletedEventId":  "4"
+      }
+    },
+    {
+      "eventId":  "6",
+      "eventTime":  "2026-12-05T02:28:37.581743Z",
+      "eventType":  "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId":  "1048722",
+      "upsertWorkflowSearchAttributesEventAttributes":  {
+        "workflowTaskCompletedEventId":  "4",
+        "searchAttributes":  {
+          "indexedFields":  {
+            "TemporalChangeVersion":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "S2V5d29yZExpc3Q="
+              },
+              "data":  "WyJhZGQta3ljLXNjb3JlLWNoZWNrLTIwMjQtMDEtMSJd"
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "7",
+      "eventTime":  "2026-12-05T02:28:37.582044Z",
+      "eventType":  "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId":  "1048723",
+      "upsertWorkflowSearchAttributesEventAttributes":  {
+        "workflowTaskCompletedEventId":  "4",
+        "searchAttributes":  {
+          "indexedFields":  {
+            "BorrowerID":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "ImJvcnJvd2VyLTQyIg=="
+            },
+            "LoanID":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "ImxvYW4tMDAzIg=="
+            },
+            "Stage":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "IklOSVQi"
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "8",
+      "eventTime":  "2026-12-05T02:28:37.582097Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "taskId":  "1048724",
+      "activityTaskScheduledEventAttributes":  {
+        "activityId":  "8",
+        "activityType":  {
+          "name":  "KYCCheckActivity"
+        },
+        "taskQueue":  {
+          "name":  "loan-disbursement",
+          "kind":  "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header":  {},
+        "input":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJCb3Jyb3dlcklEIjoiYm9ycm93ZXItNDIifQ=="
+            }
+          ]
+        },
+        "scheduleToCloseTimeout":  "60s",
+        "scheduleToStartTimeout":  "60s",
+        "startToCloseTimeout":  "30s",
+        "heartbeatTimeout":  "0s",
+        "workflowTaskCompletedEventId":  "4",
+        "retryPolicy":  {
+          "initialInterval":  "0.500s",
+          "backoffCoefficient":  2,
+          "maximumInterval":  "10s",
+          "maximumAttempts":  10,
+          "nonRetryableErrorTypes":  [
+            "CompensationError"
+          ]
+        },
+        "useWorkflowBuildId":  true
+      }
+    },
+    {
+      "eventId":  "9",
+      "eventTime":  "2026-12-05T02:28:37.583187Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048729",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "recorder-host:75113cdf-b268-4bb8-90b4-b2c349345ef9",
+          "kind":  "TASK_QUEUE_KIND_STICKY",
+          "normalName":  "loan-disbursement"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "10",
+      "eventTime":  "2026-12-05T02:28:37.583194Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048730",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "9",
+        "requestId":  "request-from-RespondWorkflowTaskCompleted",
+        "historySizeBytes":  "1355"
+      }
+    },
+    {
+      "eventId":  "11",
+      "eventTime":  "2026-12-05T02:28:37.588020Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048733",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "9",
+        "startedEventId":  "10",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {},
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "12",
+      "eventTime":  "2026-12-05T02:28:37.582146Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "taskId":  "1048734",
+      "activityTaskStartedEventAttributes":  {
+        "scheduledEventId":  "8",
+        "identity":  "history-recorder",
+        "requestId":  "4e136520-c7ae-47c8-84d6-ee2ee0fa207c",
+        "attempt":  1,
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "13",
+      "eventTime":  "2026-12-05T02:28:37.586682Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "taskId":  "1048735",
+      "activityTaskCompletedEventAttributes":  {
+        "result":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJBcHByb3ZlZCI6dHJ1ZSwiU2NvcmUiOjc1MH0="
+            }
+          ]
+        },
+        "scheduledEventId":  "8",
+        "startedEventId":  "12",
+        "identity":  "history-recorder"
+      }
+    },
+    {
+      "eventId":  "14",
+      "eventTime":  "2026-12-05T02:28:37.588217Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048736",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "recorder-host:75113cdf-b268-4bb8-90b4-b2c349345ef9",
+          "kind":  "TASK_QUEUE_KIND_STICKY",
+          "normalName":  "loan-disbursement"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "15",
+      "eventTime":  "2026-12-05T02:28:37.588224Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048737",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "14",
+        "identity":  "history-recorder",
+        "requestId":  "request-from-RespondWorkflowTaskCompleted",
+        "historySizeBytes":  "1539",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "16",
+      "eventTime":  "2026-12-05T02:28:37.591349Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048740",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "14",
+        "startedEventId":  "15",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {
+          "langUsedFlags":  [
+            4
+          ]
+        },
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "17",
+      "eventTime":  "2026-12-05T02:28:37.591869Z",
+      "eventType":  "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId":  "1048741",
+      "upsertWorkflowSearchAttributesEventAttributes":  {
+        "workflowTaskCompletedEventId":  "16",
+        "searchAttributes":  {
+          "indexedFields":  {
+            "Stage":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "IkFXQUlUSU5HX0FQUFJPVkFMIg=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "18",
+      "eventTime":  "2026-12-05T02:28:37.591940Z",
+      "eventType":  "EVENT_TYPE_TIMER_STARTED",
+      "taskId":  "1048742",
+      "timerStartedEventAttributes":  {
+        "timerId":  "18",
+        "startToFireTimeout":  "172800s",
+        "workflowTaskCompletedEventId":  "16"
+      }
+    },
+    {
+      "eventId":  "19",
+      "eventTime":  "2026-12-05T02:28:37.793531Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048751",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "recorder-host:75113cdf-b268-4bb8-90b4-b2c349345ef9",
+          "kind":  "TASK_QUEUE_KIND_STICKY",
+          "normalName":  "loan-disbursement"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "20",
+      "eventTime":  "2026-12-05T02:28:37.794359Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048752",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "19",
+        "identity":  "history-recorder",
+        "requestId":  "a3bf6d6a-1e2c-4d0c-b378-46a9e3f3908e",
+        "historySizeBytes":  "2331",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "21",
+      "eventTime":  "2026-12-05T02:28:37.798410Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048753",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "19",
+        "startedEventId":  "20",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {},
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "22",
+      "eventTime":  "2026-12-05T02:28:37.798665Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ACCEPTED",
+      "taskId":  "1048754",
+      "workflowExecutionUpdateAcceptedEventAttributes":  {
+        "protocolInstanceId":  "d0162e5c-ada9-407b-83ee-1860f1c61dd6",
+        "acceptedRequestMessageId":  "d0162e5c-ada9-407b-83ee-1860f1c61dd6/request",
+        "acceptedRequestSequencingEventId":  "19",
+        "acceptedRequest":  {
+          "meta":  {
+            "updateId":  "d0162e5c-ada9-407b-83ee-1860f1c61dd6",
+            "identity":  "history-recorder"
+          },
+          "input":  {
+            "header":  {},
+            "name":  "approval-update",
+            "args":  {
+              "payloads":  [
+                {
+                  "metadata":  {
+                    "encoding":  "anNvbi9wbGFpbg=="
+                  },
+                  "data":  "eyJBcHByb3ZhbElEIjoibG9hbi0wMDMiLCJBcHByb3ZlZCI6dHJ1ZSwiQXBwcm92ZXJJRCI6InJpc2stbWFuYWdlciIsIkNvbW1lbnQiOiIiLCJBcHByb3ZlZEF0IjoiMDAwMS0wMS0wMVQwMDowMDowMFoiLCJUaW1lZE91dCI6ZmFsc2V9"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "23",
+      "eventTime":  "2026-12-05T02:28:37.798923Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_COMPLETED",
+      "taskId":  "1048755",
+      "workflowExecutionUpdateCompletedEventAttributes":  {
+        "meta":  {
+          "updateId":  "d0162e5c-ada9-407b-83ee-1860f1c61dd6"
+        },
+        "acceptedEventId":  "22",
+        "outcome":  {
+          "success":  {
+            "payloads":  [
+              {
+                "metadata":  {
+                  "encoding":  "anNvbi9wbGFpbg=="
+                },
+                "data":  "eyJBcHByb3ZhbElEIjoibG9hbi0wMDMiLCJBcHByb3ZlZCI6dHJ1ZSwiQXBwcm92ZXJJRCI6InJpc2stbWFuYWdlciIsIkNvbW1lbnQiOiIiLCJBcHByb3ZlZEF0IjoiMjAyNi0xMi0wNVQwMjoyODozNy43OTQzNTlaIiwiVGltZWRPdXQiOmZhbHNlfQ=="
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "24",
+      "eventTime":  "2026-12-05T02:28:37.799031Z",
+      "eventType":  "EVENT_TYPE_TIMER_CANCELED",
+      "taskId":  "1048756",
+      "timerCanceledEventAttributes":  {
+        "timerId":  "18",
+        "startedEventId":  "18",
+        "workflowTaskCompletedEventId":  "21",
+        "identity":  "history-recorder"
+      }
+    },
+    {
+      "eventId":  "25",
+      "eventTime":  "2026-12-05T02:28:37.799570Z",
+      "eventType":  "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId":  "1048757",
+      "upsertWorkflowSearchAttributesEventAttributes":  {
+        "workflowTaskCompletedEventId":  "21",
+        "searchAttributes":  {
+          "indexedFields":  {
+            "Stage":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "IkRJU0JVUlNJTkci"
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "26",
+      "eventTime":  "2026-12-05T02:28:37.799644Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "taskId":  "1048758",
+      "activityTaskScheduledEventAttributes":  {
+        "activityId":  "26",
+        "activityType":  {
+          "name":  "ReserveFundsActivity"
+        },
+        "taskQueue":  {
+          "name":  "loan-disbursement",
+          "kind":  "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header":  {},
+        "input":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJMb2FuSUQiOiJsb2FuLTAwMyIsIkFtb3VudCI6NTAwMDB9"
+            }
+          ]
+        },
+        "scheduleToCloseTimeout":  "300s",
+        "scheduleToStartTimeout":  "300s",
+        "startToCloseTimeout":  "120s",
+        "heartbeatTimeout":  "30s",
+        "workflowTaskCompletedEventId":  "21",
+        "retryPolicy":  {
+          "initialInterval":  "2s",
+          "backoffCoefficient":  2,
+          "maximumInterval":  "30s",
+          "maximumAttempts":  5,
+          "nonRetryableErrorTypes":  [
+            "CompensationError"
+          ]
+        },
+        "useWorkflowBuildId":  true
+      }
+    },
+    {
+      "eventId":  "27",
+      "eventTime":  "2026-12-05T02:28:37.799677Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "taskId":  "1048764",
+      "activityTaskStartedEventAttributes":  {
+        "scheduledEventId":  "26",
+        "identity":  "history-recorder",
+        "requestId":  "757e1ed5-99f9-4cb0-8647-1ada3ca1a974",
+        "attempt":  1,
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "28",
+      "eventTime":  "2026-12-05T02:28:37.806137Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "taskId":  "1048765",
+      "activityTaskCompletedEventAttributes":  {
+        "result":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJSZXNlcnZhdGlvbklEIjoicnN2LWxvYW4tMDAzIn0="
+            }
+          ]
+        },
+        "scheduledEventId":  "26",
+        "startedEventId":  "27",
+        "identity":  "history-recorder"
+      }
+    },
+    {
+      "eventId":  "29",
+      "eventTime":  "2026-12-05T02:28:37.806152Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048766",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "recorder-host:75113cdf-b268-4bb8-90b4-b2c349345ef9",
+          "kind":  "TASK_QUEUE_KIND_STICKY",
+          "normalName":  "loan-disbursement"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "30",
+      "eventTime":  "2026-12-05T02:28:37.808238Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048770",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "29",
+        "identity":  "history-recorder",
+        "requestId":  "5212125a-c85b-4282-90b5-1e3cbb4d3729",
+        "historySizeBytes":  "3971",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "31",
+      "eventTime":  "2026-12-05T02:28:37.811659Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048775",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "29",
+        "startedEventId":  "30",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {},
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "32",
+      "eventTime":  "2026-12-05T02:28:37.811715Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "taskId":  "1048776",
+      "activityTaskScheduledEventAttributes":  {
+        "activityId":  "32",
+        "activityType":  {
+          "name":  "DisbursementActivity"
+        },
+        "taskQueue":  {
+          "name":  "loan-disbursement",
+          "kind":  "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header":  {},
+        "input":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJMb2FuSUQiOiJsb2FuLTAwMyIsIlJlc2VydmF0aW9uSUQiOiJyc3YtbG9hbi0wMDMiLCJBbW91bnQiOjUwMDAwLCJBY2NvdW50TnVtYmVyIjoiQUNDLTEyMzQ1Njc4In0="
+            }
+          ]
+        },
+        "scheduleToCloseTimeout":  "300s",
+        "scheduleToStartTimeout":  "300s",
+        "startToCloseTimeout":  "120s",
+        "heartbeatTimeout":  "30s",
+        "workflowTaskCompletedEventId":  "31",
+        "retryPolicy":  {
+          "initialInterval":  "2s",
+          "backoffCoefficient":  2,
+          "maximumInterval":  "30s",
+          "maximumAttempts":  5,
+          "nonRetryableErrorTypes":  [
+            "CompensationError"
+          ]
+        },
+        "useWorkflowBuildId":  true
+      }
+    },
+    {
+      "eventId":  "33",
+      "eventTime":  "2026-12-05T02:28:37.811746Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "taskId":  "1048780",
+      "activityTaskStartedEventAttributes":  {
+        "scheduledEventId":  "32",
+        "identity":  "history-recorder",
+        "requestId":  "94404a3b-94ab-4823-b9a9-9ca1b00fd5d1",
+        "attempt":  1,
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "34",
+      "eventTime":  "2026-12-05T02:28:37.815273Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "taskId":  "1048781",
+      "activityTaskCompletedEventAttributes":  {
+        "result":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJUcmFuc2FjdGlvbklEIjoidHgtbG9hbi0wMDMtcnN2LWxvYW4tMDAzIn0="
+            }
+          ]
+        },
+        "scheduledEventId":  "32",
+        "startedEventId":  "33",
+        "identity":  "history-recorder"
+      }
+    },
+    {
+      "eventId":  "35",
+      "eventTime":  "2026-12-05T02:28:37.815288Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048782",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "recorder-host:75113cdf-b268-4bb8-90b4-b2c349345ef9",
+          "kind":  "TASK_QUEUE_KIND_STICKY",
+          "normalName":  "loan-disbursement"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "36",
+      "eventTime":  "2026-12-05T02:28:37.817148Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048786",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "35",
+        "identity":  "history-recorder",
+        "requestId":  "4a325dd5-6dee-4132-8b0f-aa846a53da62",
+        "historySizeBytes":  "4809",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "37",
+      "eventTime":  "2026-12-05T02:28:37.820275Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048791",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "35",
+        "startedEventId":  "36",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {},
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "38",
+      "eventTime":  "2026-12-05T02:28:37.820793Z",
+      "eventType":  "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId":  "1048792",
+      "upsertWorkflowSearchAttributesEventAttributes":  {
+        "workflowTaskCompletedEventId":  "37",
+        "searchAttributes":  {
+          "indexedFields":  {
+            "Stage":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "Ik5PVElGWUlORyI="
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "39",
+      "eventTime":  "2026-12-05T02:28:37.820845Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "taskId":  "1048793",
+      "activityTaskScheduledEventAttributes":  {
+        "activityId":  "39",
+        "activityType":  {
+          "name":  "NotifyBorrowerActivity"
+        },
+        "taskQueue":  {
+          "name":  "loan-disbursement",
+          "kind":  "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header":  {},
+        "input":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJCb3Jyb3dlcklEIjoiYm9ycm93ZXItNDIiLCJMb2FuSUQiOiJsb2FuLTAwMyIsIlRyYW5zYWN0aW9uSUQiOiJ0eC1sb2FuLTAwMy1yc3YtbG9hbi0wMDMifQ=="
+            }
+          ]
+        },
+        "scheduleToCloseTimeout":  "120s",
+        "scheduleToStartTimeout":  "120s",
+        "startToCloseTimeout":  "60s",
+        "heartbeatTimeout":  "0s",
+        "workflowTaskCompletedEventId":  "37",
+        "retryPolicy":  {
+          "initialInterval":  "5s",
+          "backoffCoefficient":  1,
+          "maximumInterval":  "5s",
+          "maximumAttempts":  3,
+          "nonRetryableErrorTypes":  [
+            "CompensationError"
+          ]
+        },
+        "useWorkflowBuildId":  true
+      }
+    },
+    {
+      "eventId":  "40",
+      "eventTime":  "2026-12-05T02:28:37.820867Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "taskId":  "1048797",
+      "activityTaskStartedEventAttributes":  {
+        "scheduledEventId":  "39",
+        "identity":  "history-recorder",
+        "requestId":  "7c4b2b99-8225-4914-a54f-49c28298a137",
+        "attempt":  1,
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "41",
+      "eventTime":  "2026-12-05T02:28:37.824780Z",
+      "eventType":  "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "taskId":  "1048798",
+      "activityTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "39",
+        "startedEventId":  "40",
+        "identity":  "history-recorder"
+      }
+    },
+    {
+      "eventId":  "42",
+      "eventTime":  "2026-12-05T02:28:37.824802Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId":  "1048799",
+      "workflowTaskScheduledEventAttributes":  {
+        "taskQueue":  {
+          "name":  "recorder-host:75113cdf-b268-4bb8-90b4-b2c349345ef9",
+          "kind":  "TASK_QUEUE_KIND_STICKY",
+          "normalName":  "loan-disbursement"
+        },
+        "startToCloseTimeout":  "10s",
+        "attempt":  1
+      }
+    },
+    {
+      "eventId":  "43",
+      "eventTime":  "2026-12-05T02:28:37.832442Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId":  "1048803",
+      "workflowTaskStartedEventAttributes":  {
+        "scheduledEventId":  "42",
+        "identity":  "history-recorder",
+        "requestId":  "a0a8b9cd-810d-4544-95b1-a801246f4ee3",
+        "historySizeBytes":  "5661",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        }
+      }
+    },
+    {
+      "eventId":  "44",
+      "eventTime":  "2026-12-05T02:28:37.836736Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId":  "1048807",
+      "workflowTaskCompletedEventAttributes":  {
+        "scheduledEventId":  "42",
+        "startedEventId":  "43",
+        "identity":  "history-recorder",
+        "workerVersion":  {
+          "buildId":  "246951c4c4c978cf1f3b1bf1c7efc4dd"
+        },
+        "sdkMetadata":  {},
+        "meteringMetadata":  {}
+      }
+    },
+    {
+      "eventId":  "45",
+      "eventTime":  "2026-12-05T02:28:37.837541Z",
+      "eventType":  "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId":  "1048808",
+      "upsertWorkflowSearchAttributesEventAttributes":  {
+        "workflowTaskCompletedEventId":  "44",
+        "searchAttributes":  {
+          "indexedFields":  {
+            "Stage":  {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg==",
+                "type":  "VGV4dA=="
+              },
+              "data":  "IkNPTVBMRVRFRCI="
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId":  "46",
+      "eventTime":  "2026-12-05T02:28:37.837619Z",
+      "eventType":  "EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED",
+      "taskId":  "1048809",
+      "workflowExecutionCompletedEventAttributes":  {
+        "result":  {
+          "payloads":  [
+            {
+              "metadata":  {
+                "encoding":  "anNvbi9wbGFpbg=="
+              },
+              "data":  "eyJUcmFuc2FjdGlvbklEIjoidHgtbG9hbi0wMDMtcnN2LWxvYW4tMDAzIiwiRGlzYnVyc2VkQXQiOiIyMDI2LTEyLTA1VDAyOjI4OjM3LjgzMjQ0MloifQ=="
+            }
+          ]
+        },
+        "workflowTaskCompletedEventId":  "44"
+      }
+    }
+  ]
+}

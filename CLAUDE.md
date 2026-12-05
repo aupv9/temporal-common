@@ -12,7 +12,7 @@ temporal-common/
 ├── activity/         # Retry presets, error taxonomy, idempotency helpers
 ├── workflow/         # Saga, versioning, approval, parallel, continue-as-new, SLA, scheduler
 ├── observability/    # Prometheus metrics, OpenTelemetry tracing, logging
-├── testing/          # Test environment, mock builder, assertions
+├── testing/          # Test environment, mock builder, assertions, replay tests
 ├── examples/
 │   ├── loan-disbursement/   # Ví dụ đầy đủ (domain cho vay): saga + versioning + approval
 │   └── payment-saga/        # Ví dụ saga tối giản (domain thanh toán)
@@ -90,6 +90,8 @@ Mọi feature PHẢI có 3 loại test:
 - **Unit test**: logic thuần, không cần Temporal
 - **Workflow test**: dùng TestEnvironment, cover happy/compensation/retry path
 - **Failure scenario test**: activity fail, orchestrator crash, compensation fail, duplicate execution
+
+Workflow đã có running instances PHẢI có **replay test**: `tctest.ReplayHistoriesFromDir(t, "testdata/histories", MyWorkflow)` với history thật (xem `references/testing.md`).
 
 ## Versioning Rules
 

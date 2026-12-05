@@ -97,7 +97,7 @@ temporalcommon.New()              # client factory
 temporalcommon.NewSaga()          # saga manager
 temporalcommon.NewChangeSet()     # versioning helper
 temporalcommon.WithXxxOptions()   # activity option presets
-temporalcommon.NewTestEnvironment() # testing
+tctest.NewTestEnvironment(t)        # testing (package github.com/yourorg/temporal-common/testing)
 ```
 
 ### Error taxonomy — luôn dùng types này
@@ -211,7 +211,7 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
 
 **Test helpers — luôn dùng, không mock thủ công:**
 ```go
-env := temporalcommon.NewTestEnvironment(t)
+env := tctest.NewTestEnvironment(t)
 defer env.Cleanup()
 
 env.MockActivity(ReserveActivity).Return(result, nil)
@@ -317,6 +317,10 @@ temporalcommon.ExecuteParallelWithOptions(ctx, calls, temporalcommon.ParallelOpt
 if temporalcommon.ShouldContinueAsNew(ctx, temporalcommon.ContinueAsNewOptions{}) { return temporalcommon.ContinueAsNew(ctx, MyWorkflow, state) }
 temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{WarnAfter: time.Hour, BreachAfter: 4 * time.Hour})
 temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), MyWorkflow, input, opts)
+
+// Replay test (bắt buộc khi workflow có running instances)
+tctest.ReplayHistoriesFromDir(t, "testdata/histories", MyWorkflow)
+
 // Idempotency key
 info := activity.GetInfo(ctx)
 key := temporalcommon.IdempotencyKey(info)          // ổn định qua retry, duy nhất theo run

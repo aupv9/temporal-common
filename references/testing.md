@@ -92,6 +92,21 @@ env.RegisterDelayedCallback(func() {
 // ... after ExecuteWorkflow: require.Error(t, cb.rejectErr) when mallory is not in Approvers
 ```
 
+## Replay Tests
+
+A workflow change that is not guarded by `ChangeSet` / `workflow.GetVersion` breaks executions that are already running. Unit and workflow tests cannot see this; replaying real histories can:
+
+```go
+func TestReplay(t *testing.T) {
+    tctest.ReplayHistoriesFromDir(t, "testdata/histories", MyWorkflow)
+}
+```
+
+- Keep a few histories per workflow type, covering the main paths (happy path, compensation, approval…).
+- Capture them from a real cluster with `tctest.ExportHistory(ctx, client, workflowID, runID, path)` or `temporal workflow show --output json`. Scrub host names and sensitive data before committing.
+- `examples/loan-disbursement/record_histories_test.go` records fixtures from a local dev server (`testsuite.StartDevServer`): `go test -tags record_histories -run TestRecordHistories ./examples/loan-disbursement/`.
+- When replay fails after an intended change, add a version guard — do not just re-record. Re-record only once old executions have drained and the guard is removed.
+
 ## How AssertCompensationOrder Works
 
 `TrackCompensations()` installs an `OnActivityStarted` listener that records every activity name in execution order into `te.compensationOrder`. `AssertCompensationOrder` keeps only the executions of the activities you pass (forward steps and DLQ sinks are ignored) and verifies they ran in exactly that order and number.
@@ -110,5 +125,6 @@ Because Temporal test execution is synchronous (no goroutines), the order is det
 - [ ] Two attempts of the same activity run concurrently → side effect runs once
 - [ ] Approval decision for another gate / from a non-approver → ignored (signal) or rejected (Update)
 - [ ] Workflow runs past its SLA → `WatchSLA` raises each level once
+- [ ] Workflow code changed → replay tests against recorded histories still pass
 - [ ] Duplicate execution (same workflowID) → idempotency key prevents double-processing
 - [ ] Approval timeout → workflow returns `ApprovalResult{TimedOut: true}`
