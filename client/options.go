@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"sync"
 	"time"
@@ -46,7 +47,7 @@ func buildClientOptions(cfg Config, logger log.Logger) (client.Options, clientEx
 		return client.Options{}, extras, errors.New("temporal-common: set either Config.APIKey or Config.APIKeyFunc, not both")
 	}
 	if cfg.TLS != nil {
-		tlsCfg, err := buildTLSConfig(cfg.TLS, logger)
+		tlsCfg, err := buildTLSConfig(cfg.TLS, cfg.HostPort, logger)
 		if err != nil {
 			return client.Options{}, extras, fmt.Errorf("build TLS config: %w", err)
 		}
@@ -109,7 +110,7 @@ func buildClientOptions(cfg Config, logger log.Logger) (client.Options, clientEx
 	return opts, extras, nil
 }
 
-func buildTLSConfig(cfg *TLSConfig, logger log.Logger) (*tls.Config, error) {
+func buildTLSConfig(cfg *TLSConfig, hostPort string, logger log.Logger) (*tls.Config, error) {
 	tlsCfg := &tls.Config{
 		ServerName: cfg.ServerName,
 		MinVersion: tls.VersionTLS12,
@@ -124,18 +125,119 @@ func buildTLSConfig(cfg *TLSConfig, logger log.Logger) (*tls.Config, error) {
 	}
 
 	if cfg.CAFile != "" {
-		caData, err := os.ReadFile(cfg.CAFile)
+		roots, err := newCAReloader(cfg.CAFile, logger)
 		if err != nil {
-			return nil, fmt.Errorf("read CA file: %w", err)
+			return nil, err
 		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(caData) {
-			return nil, fmt.Errorf("parse CA certificate from %s", cfg.CAFile)
+		serverName := cfg.ServerName
+		if serverName == "" {
+			serverName = hostOf(hostPort)
 		}
-		tlsCfg.RootCAs = pool
+		if serverName == "" {
+			return nil, errors.New("temporal-common: cannot tell which server name to verify; set TLSConfig.ServerName")
+		}
+		// tls.Config cannot swap RootCAs once in use, so the standard check is
+		// replaced by the same check against the CA bundle reloaded from disk:
+		// chain to a trusted root, server-auth usage, and the server name
+		// (DNS name or IP). Every handshake runs it; nothing is skipped.
+		tlsCfg.InsecureSkipVerify = true //nolint:gosec // verified in VerifyConnection, see above
+		tlsCfg.VerifyConnection = roots.verifyConnection(serverName)
 	}
 
 	return tlsCfg, nil
+}
+
+// hostOf returns the host part of host:port (or hostPort itself if it has
+// no port).
+func hostOf(hostPort string) string {
+	host, _, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		return hostPort
+	}
+	return host
+}
+
+// caReloader holds the CA bundle that server certificates are verified
+// against and reloads it when the file changes, so the server's CA can be
+// rotated without restarting (deploy a bundle with both CAs, switch the
+// server's certificate, then drop the old CA). A reload that fails keeps the
+// last good bundle. Like the client certificate, a new bundle applies from
+// the next (re)connection on.
+type caReloader struct {
+	file   string
+	logger log.Logger
+
+	mu   sync.Mutex
+	pool *x509.CertPool
+	seen fileStamp
+}
+
+func newCAReloader(file string, logger log.Logger) (*caReloader, error) {
+	r := &caReloader{file: file, logger: logger}
+	if err := r.reload(); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// reload loads the bundle; the caller holds mu (or has exclusive access).
+func (r *caReloader) reload() error {
+	stamp, err := stampOf(r.file)
+	if err != nil {
+		return fmt.Errorf("read CA file: %w", err)
+	}
+	data, err := os.ReadFile(r.file)
+	if err != nil {
+		return fmt.Errorf("read CA file: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(data) {
+		return fmt.Errorf("parse CA certificate from %s", r.file)
+	}
+	r.pool, r.seen = pool, stamp
+	return nil
+}
+
+// current returns the bundle, reloading it first if the file changed.
+func (r *caReloader) current() *x509.CertPool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if stamp, err := stampOf(r.file); err == nil && stamp == r.seen {
+		return r.pool
+	}
+	if err := r.reload(); err != nil {
+		if r.logger != nil {
+			r.logger.Error("CA bundle reload failed — keeping the previous bundle", "caFile", r.file, "error", err)
+		}
+		return r.pool
+	}
+	if r.logger != nil {
+		r.logger.Info("CA bundle reloaded", "caFile", r.file)
+	}
+	return r.pool
+}
+
+// verifyConnection performs the verification crypto/tls does by default,
+// against the current CA bundle.
+func (r *caReloader) verifyConnection(serverName string) func(tls.ConnectionState) error {
+	return func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 {
+			return errors.New("tls: server presented no certificate")
+		}
+		opts := x509.VerifyOptions{
+			Roots:         r.current(),
+			DNSName:       serverName,
+			Intermediates: x509.NewCertPool(),
+			KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		}
+		for _, c := range cs.PeerCertificates[1:] {
+			opts.Intermediates.AddCert(c)
+		}
+		if _, err := cs.PeerCertificates[0].Verify(opts); err != nil {
+			return fmt.Errorf("tls: verify server certificate: %w", err)
+		}
+		return nil
+	}
 }
 
 // certReloader serves the client certificate for mTLS handshakes and reloads

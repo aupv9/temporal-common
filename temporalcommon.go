@@ -21,6 +21,7 @@ import (
 	"github.com/aupv9/temporal-common/activity"
 	"github.com/aupv9/temporal-common/client"
 	"github.com/aupv9/temporal-common/codec"
+	"github.com/aupv9/temporal-common/observability"
 	wf "github.com/aupv9/temporal-common/workflow"
 )
 
@@ -68,8 +69,19 @@ type TLSConfig = client.TLSConfig
 // MetricsConfig controls Prometheus metrics.
 type MetricsConfig = client.MetricsConfig
 
-// WorkerConfig controls Temporal worker concurrency limits.
+// WorkerConfig controls Temporal worker concurrency and rate limits.
 type WorkerConfig = client.WorkerConfig
+
+// VersioningConfig enables Worker Deployment Versioning (Config.Versioning).
+type VersioningConfig = client.VersioningConfig
+
+// SetCurrentDeploymentVersion makes a build the current version of a worker
+// deployment. Call it from the deploy pipeline once the build's workers run.
+var SetCurrentDeploymentVersion = client.SetCurrentDeploymentVersion
+
+// NewZapLogger adapts a *zap.Logger for Config.Logger. For log/slog use
+// log.NewStructuredLogger from go.temporal.io/sdk/log.
+var NewZapLogger = observability.NewZapLogger
 
 // Engine is the central facade — Temporal client + worker in one struct.
 type Engine = client.Engine
@@ -174,6 +186,20 @@ type CompensationFailureEvent = wf.CompensationFailureEvent
 // When a compensation step fails permanently the handler is called before
 // continuing to the next step.
 var WithDLQHandler = wf.WithDLQHandler
+
+// WithCompensationStuckAfter sets how long compensation may run before the
+// saga is reported as stuck (SagaCompensationStuckMetric). <= 0 disables it.
+var WithCompensationStuckAfter = wf.WithCompensationStuckAfter
+
+// DefaultCompensationStuckAfter is the default stuck-compensation threshold.
+const DefaultCompensationStuckAfter = wf.DefaultCompensationStuckAfter
+
+// Saga alert metrics (counters, label "step"); see the workflow package.
+const (
+	SagaCompensationStuckMetric  = wf.SagaCompensationStuckMetric
+	SagaCompensationFailedMetric = wf.SagaCompensationFailedMetric
+	SagaPastPivotMetric          = wf.SagaPastPivotMetric
+)
 
 // NewActivityDLQHandler creates a DLQ handler that durably routes failure
 // events to a Temporal activity (database, PagerDuty, Jira, etc.).
@@ -424,8 +450,15 @@ var NewEncryptionCodec = codec.NewEncryptionCodec
 // for clients built without Engine (e.g. an API service starting workflows).
 var NewEncryptedDataConverter = codec.NewDataConverter
 
-// NewCodecHTTPHandler serves a codec server for the Temporal Web UI / CLI.
-// Put it behind authentication.
+// NewCodecServer serves a codec server for the Temporal Web UI / CLI with
+// CORS for the UI's origin and an authorization hook.
+var NewCodecServer = codec.NewCodecServer
+
+// CodecServerOptions configures NewCodecServer.
+type CodecServerOptions = codec.CodecServerOptions
+
+// NewCodecHTTPHandler serves a codec server without CORS or authorization;
+// prefer NewCodecServer.
 var NewCodecHTTPHandler = codec.NewCodecHTTPHandler
 
 // ---------------------------------------------------------------------------

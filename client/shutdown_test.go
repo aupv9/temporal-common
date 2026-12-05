@@ -10,6 +10,8 @@ import (
 	"go.temporal.io/sdk/mocks"
 	"go.temporal.io/sdk/worker"
 	"go.uber.org/zap"
+
+	"github.com/aupv9/temporal-common/observability"
 )
 
 func TestBuildWorkerOptions_UsesShutdownTimeoutAsStopTimeout(t *testing.T) {
@@ -52,7 +54,7 @@ func newShutdownTestEngine(t *testing.T, w worker.Worker, flush func(context.Con
 		worker:          w,
 		config:          Config{ShutdownTimeout: 20 * time.Millisecond},
 		tracingShutdown: flush,
-		logger:          zap.NewNop(),
+		logger:          observability.NewZapLogger(zap.NewNop()),
 	}
 }
 

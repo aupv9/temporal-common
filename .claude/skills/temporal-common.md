@@ -46,11 +46,11 @@ temporal-common/
 
 **Reference files — đọc khi cần:**
 - `references/saga-pattern.md` — Saga manager internals, compensation stack, pivot point
-- `references/versioning.md` — ChangeSet API, migration strategy, cleanup guide
+- `references/versioning.md` — ChangeSet API, migration strategy, cleanup guide, Worker Deployment Versioning (`Config.Versioning`)
 - `references/retry-presets.md` — Tất cả preset definitions, default NonRetryableErrorTypes
 - `references/testing.md` — TestEnvironment API, mock patterns, assertion helpers, replay & integration test
-- `references/observability.md` — Metrics list, tracing spans, log fields chuẩn, SLA alerting
-- `references/security.md` — API key, mTLS rotation, payload encryption, codec server
+- `references/observability.md` — Metrics list, tracing spans, logger (`Config.Logger`), SLA và saga alerting
+- `references/security.md` — API key, mTLS và CA rotation, payload encryption, codec server (CORS + Authorize)
 
 ---
 

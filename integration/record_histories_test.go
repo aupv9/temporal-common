@@ -17,8 +17,8 @@ import (
 //
 //	go test -tags 'integration record_histories' -run TestRecordHistories ./integration/
 //
-// It only writes histories of the current code; fixtures recorded with an
-// older release (*.v0.1.0.json) are kept as they are.
+// It only writes histories of the current code; fixtures recorded with a
+// released version (*.vX.Y.Z.json) are kept as they are.
 func TestRecordHistories(t *testing.T) {
 	ctx := testCtx(t)
 	acts := newMidStepActivities()

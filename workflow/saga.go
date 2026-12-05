@@ -48,6 +48,7 @@ type Saga struct {
 	completed     bool // set by Complete(); guards defer Compensate()
 	logger        log.Logger
 	dlqHandler    CompensationDLQHandler // optional; nil = log-only (existing behaviour)
+	stuckAfter    time.Duration          // see WithCompensationStuckAfter
 }
 
 // NewSaga initialises a Saga bound to the given workflow context.
@@ -56,11 +57,12 @@ type Saga struct {
 func NewSaga(ctx workflow.Context, opts ...SagaOption) *Saga {
 	info := workflow.GetInfo(ctx)
 	s := &Saga{
-		ctx:      ctx,
-		id:       info.WorkflowExecution.ID,
-		runID:    info.WorkflowExecution.RunID,
-		pivotIdx: -1,
-		logger:   workflow.GetLogger(ctx),
+		ctx:        ctx,
+		id:         info.WorkflowExecution.ID,
+		runID:      info.WorkflowExecution.RunID,
+		pivotIdx:   -1,
+		logger:     workflow.GetLogger(ctx),
+		stuckAfter: DefaultCompensationStuckAfter,
 	}
 	for _, o := range opts {
 		o(s)
@@ -115,6 +117,11 @@ func (s *Saga) Complete() {
 // A compensation that fails permanently (it returned a non-retryable error,
 // or was cancelled) is logged as a CompensationError and reported to the DLQ
 // handler; the remaining steps still execute to maximise cleanup.
+//
+// Operators are alerted through metrics: SagaCompensationStuckMetric when
+// compensation is still running after WithCompensationStuckAfter (a step
+// keeps failing), SagaCompensationFailedMetric for a step that failed
+// permanently and SagaPastPivotMetric for a saga that failed after its pivot.
 func (s *Saga) Compensate() {
 	if s.completed {
 		return
@@ -142,6 +149,11 @@ func (s *Saga) Compensate() {
 		"pastPivot", pastPivot,
 	)
 
+	var watch *stuckWatch
+	if len(s.compensations) > first {
+		watch = s.watchCompensation(ctx)
+	}
+
 	// LIFO: iterate from last to first, stopping at the pivot if one is set.
 	for i := len(s.compensations) - 1; i >= first; i-- {
 		c := s.compensations[i]
@@ -152,7 +164,7 @@ func (s *Saga) Compensate() {
 		)
 
 		future := workflow.ExecuteActivity(compensationCtx, c.activityFn, c.args...)
-		if err := future.Get(compensationCtx, nil); err != nil {
+		if err := watch.wait(ctx, future, c.stepName); err != nil {
 			compErr := activity.NewCompensationError(
 				fmt.Sprintf("step %q failed permanently", c.stepName),
 				s.id,
@@ -164,6 +176,7 @@ func (s *Saga) Compensate() {
 				"step", c.stepName,
 				"error", compErr,
 			)
+			sagaMetric(ctx, SagaCompensationFailedMetric, c.stepName)
 
 			// Route to DLQ handler if configured.
 			if s.dlqHandler != nil {
@@ -192,6 +205,7 @@ func (s *Saga) Compensate() {
 		}
 	}
 
+	watch.stop()
 	s.logger.Info("saga: compensation complete", "sagaID", s.id)
 }
 
@@ -212,6 +226,7 @@ func (s *Saga) reportPastPivot(ctx workflow.Context) {
 		"sagaID", s.id,
 		"skippedSteps", skipped,
 	)
+	sagaMetric(ctx, SagaPastPivotMetric, pivotStepName)
 	if s.dlqHandler == nil {
 		return
 	}

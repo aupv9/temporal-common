@@ -140,6 +140,8 @@ saga.SetPivot()                                       // pivot đã commit — s
 
 Compensation chạy trên disconnected context nên vẫn chạy khi workflow bị **cancel**. Terminate và workflow timeout bỏ qua toàn bộ code của workflow — hãy cancel saga, đừng terminate.
 
+Các bước compensation retry không giới hạn. Rollback còn chạy sau 15 phút (`WithCompensationStuckAfter`) sẽ được báo qua `temporal_common_saga_compensation_stuck_total` kèm log lỗi; compensation thất bại hẳn và lỗi sau pivot có counter riêng (xem [Observability](#observability)).
+
 ### 3. Error Taxonomy
 
 ```go
@@ -195,6 +197,8 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
     }
 }
 ```
+
+**Worker Deployment Versioning** — đặt `Config.Versioning` (`DeploymentName`, `BuildID`, behavior mặc định auto-upgrade hoặc pinned) để server định tuyến mỗi workflow tới đúng build; đưa build lên làm version hiện hành bằng `temporalcommon.SetCurrentDeploymentVersion` từ pipeline deploy. Xem [references/versioning.md](references/versioning.md).
 
 ### 6. Human Approval Gate
 
@@ -296,11 +300,23 @@ engine, err := temporalcommon.New(temporalcommon.Config{
 ```
 
 - **API key:** `APIKey`, hoặc `APIKeyFunc` để xoay vòng key khi đang chạy.
-- **mTLS:** cert client trong `Config.TLS` được nạp lại từ đĩa khi file thay đổi, nên xoay vòng cert không cần restart.
+- **mTLS:** cert client và bộ CA trong `Config.TLS` được nạp lại từ đĩa khi file thay đổi, nên xoay vòng cert lẫn CA của server không cần restart.
 - **Mã hoá payload:** AES-256-GCM cho từng payload, key ID nằm trong metadata. Giữ key cũ trong provider chừng nào còn history dùng nó.
-- **Codec server:** chạy `temporalcommon.NewCodecHTTPHandler(temporalcommon.NewEncryptionCodec(keys))` sau lớp xác thực để Web UI và CLI giải mã được payload.
+- **Codec server:** `temporalcommon.NewCodecServer(CodecServerOptions{AllowedOrigins, Authorize}, NewEncryptionCodec(keys))` cho phép Web UI (qua CORS) và CLI giải mã payload với người dùng được phép.
 
 Xem [references/security.md](references/security.md).
+
+### 12. Giới hạn worker
+
+```go
+Worker: temporalcommon.WorkerConfig{
+    MaxConcurrentActivityExecutionSize: 50,
+    ActivitiesPerSecond:                20, // trong một process worker
+    TaskQueueActivitiesPerSecond:       100, // toàn bộ worker của task queue, server thực thi
+},
+```
+
+Bảo vệ service phía sau khỏi burst bằng `TaskQueueActivitiesPerSecond` (đúng dù chạy bao nhiêu replica) hoặc `ActivitiesPerSecond` (theo từng process). Giá trị 0 giữ mặc định.
 
 ---
 
@@ -389,7 +405,7 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
 
 Khi có `OTLPEndpoint`, interceptor OpenTelemetry của Temporal được gắn tự động, nên workflow và activity sinh span mà không cần viết thêm code. Nếu bạn tự truyền interceptor tracing qua `Interceptors`, đặt `DisableTemporalTracingInterceptor` để tránh span bị trùng.
 
-Structured logging qua `go.uber.org/zap` được wire tự động.
+Logging: truyền bất kỳ `log.Logger` nào của Temporal vào `Config.Logger` — `log.NewStructuredLogger(slog.Logger)` từ `go.temporal.io/sdk/log`, hoặc `temporalcommon.NewZapLogger(z)`. Logger này nhận log của engine, của SDK và của workflow. Mặc định: zap production.
 
 ### Metrics được collect
 
@@ -408,6 +424,9 @@ Structured logging qua `go.uber.org/zap` được wire tự động.
 | `temporal_request` | Counter | Số RPC từ client tới server |
 | `temporal_common_metric_registration_errors_total` | Counter | Metric mà thư viện không đăng ký được — cảnh báo nếu > 0 |
 | `temporal_common_sla_breach_total` | Counter | Các mức SLA do `WatchSLA` báo (label `level`: `warn`, `breach`) |
+| `temporal_common_saga_compensation_stuck_total` | Counter | Saga vẫn đang compensation sau ngưỡng kẹt (label `step`) |
+| `temporal_common_saga_compensation_failed_total` | Counter | Bước compensation thất bại hẳn (label `step`) |
+| `temporal_common_saga_past_pivot_total` | Counter | Saga thất bại sau pivot |
 
 Tên metric giữ nguyên như Temporal SDK phát ra, tag của SDK thành label (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histogram tính bằng giây. Scraper dùng định dạng OpenMetrics sẽ thấy counter có hậu tố `_total`. Metric của worker chỉ có khi chạy worker thật; test environment của SDK không phát ra chúng.
 

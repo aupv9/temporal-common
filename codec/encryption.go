@@ -193,10 +193,9 @@ func NewDataConverter(keys KeyProvider) converter.DataConverter {
 // NewCodecHTTPHandler serves the Temporal codec-server protocol (POST /encode
 // and /decode) so the Temporal UI and CLI can show decrypted payloads.
 //
-// It decrypts anything it is sent: put it behind authentication and TLS, and
-// expose it only to the people allowed to read workflow data. When the
-// Temporal Web UI calls it from the browser, also configure CORS for the UI
-// origin in front of this handler.
+// It decrypts anything it is sent and has no CORS or authorization of its
+// own: prefer NewCodecServer, which adds both. Use this handler only behind
+// a proxy that authenticates callers, over TLS.
 func NewCodecHTTPHandler(codecs ...converter.PayloadCodec) http.Handler {
 	return converter.NewPayloadCodecHTTPHandler(codecs...)
 }

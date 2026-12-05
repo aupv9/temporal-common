@@ -140,6 +140,8 @@ saga.SetPivot()                                       // pivot committed — the
 
 Compensation runs on a disconnected context, so it also runs when the workflow is **cancelled**. Termination and workflow timeouts skip all workflow code — cancel a saga, never terminate it.
 
+Compensation steps retry without limit. A rollback still running after 15 minutes (`WithCompensationStuckAfter`) is reported via `temporal_common_saga_compensation_stuck_total` and an error log; permanent compensation failures and failures after the pivot have their own counters (see [Observability](#observability)).
+
 ### 3. Error Taxonomy
 
 ```go
@@ -197,6 +199,8 @@ func MyWorkflow(ctx workflow.Context, input Input) error {
     // ...
 }
 ```
+
+**Worker Deployment Versioning** — set `Config.Versioning` (`DeploymentName`, `BuildID`, default behavior auto-upgrade or pinned) to let the server route each workflow to a build; promote a build with `temporalcommon.SetCurrentDeploymentVersion` from the deploy pipeline. See [references/versioning.md](references/versioning.md).
 
 ### 6. Human Approval Gate
 
@@ -296,11 +300,23 @@ engine, err := temporalcommon.New(temporalcommon.Config{
 ```
 
 - **API keys:** `APIKey`, or `APIKeyFunc` to rotate keys at runtime.
-- **mTLS:** the client certificate in `Config.TLS` is reloaded from disk when the files change, so certificates rotate without a restart.
+- **mTLS:** the client certificate and the CA bundle in `Config.TLS` are reloaded from disk when the files change, so certificates and the server CA rotate without a restart.
 - **Payload encryption:** AES-256-GCM per payload, key ID in metadata. Keep old keys in the provider while any history still uses them.
-- **Codec server:** serve `temporalcommon.NewCodecHTTPHandler(temporalcommon.NewEncryptionCodec(keys))` behind authentication so the Web UI and CLI can decode payloads.
+- **Codec server:** `temporalcommon.NewCodecServer(CodecServerOptions{AllowedOrigins, Authorize}, NewEncryptionCodec(keys))` lets the Web UI (CORS) and the CLI decode payloads for authorized users.
 
 See [references/security.md](references/security.md).
+
+### 12. Worker Limits
+
+```go
+Worker: temporalcommon.WorkerConfig{
+    MaxConcurrentActivityExecutionSize: 50,
+    ActivitiesPerSecond:                20, // this worker process
+    TaskQueueActivitiesPerSecond:       100, // all workers of the task queue, enforced by the server
+},
+```
+
+Protect a downstream service from bursts with `TaskQueueActivitiesPerSecond` (holds however many replicas run) or `ActivitiesPerSecond` (per process). Zero values keep the defaults.
 
 ---
 
@@ -369,7 +385,7 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
 
 When `OTLPEndpoint` is set, the Temporal OpenTelemetry interceptor is added automatically, so workflows and activities produce spans with no extra code. If you pass your own tracing interceptor in `Interceptors`, set `DisableTemporalTracingInterceptor` to avoid duplicate spans.
 
-Structured logging via `go.uber.org/zap` is wired automatically.
+Logging: pass any Temporal `log.Logger` in `Config.Logger` — `log.NewStructuredLogger(slog.Logger)` from `go.temporal.io/sdk/log`, or `temporalcommon.NewZapLogger(z)`. It receives the engine's, the SDK's and your workflows' logs. Default: a production zap logger.
 
 ### Metrics exported
 
@@ -388,6 +404,9 @@ Structured logging via `go.uber.org/zap` is wired automatically.
 | `temporal_request` | Counter | Client → server RPCs |
 | `temporal_common_metric_registration_errors_total` | Counter | Metrics this library could not register — alert if > 0 |
 | `temporal_common_sla_breach_total` | Counter | SLA levels raised by `WatchSLA` (label `level`: `warn`, `breach`) |
+| `temporal_common_saga_compensation_stuck_total` | Counter | Sagas still compensating after the stuck threshold (label `step`) |
+| `temporal_common_saga_compensation_failed_total` | Counter | Compensation steps that failed permanently (label `step`) |
+| `temporal_common_saga_past_pivot_total` | Counter | Sagas that failed after their pivot |
 
 Names are exactly those the Temporal SDK emits, with its tags as labels (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histograms are in seconds. Scrapers using the OpenMetrics format see counters with a `_total` suffix. Worker metrics come from a real worker; the SDK test environment does not emit them.
 

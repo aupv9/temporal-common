@@ -57,6 +57,17 @@ All compensation activities **must**:
 
 The saga runs compensation activities with `MaximumAttempts: 0` (unlimited retries) and a 1-hour `StartToCloseTimeout`.
 
+## Alerting
+
+Compensation steps retry without limit. If the rollback is still running 15 minutes after it started (`WithCompensationStuckAfter` to change), the saga increments `temporal_common_saga_compensation_stuck_total` and logs an error naming the step it is blocked on; permanent compensation failures and failures after the pivot have their own counters. See `observability.md` for alert rules.
+
+```go
+saga := temporalcommon.NewSaga(ctx,
+    temporalcommon.WithDLQHandler(dlq),
+    temporalcommon.WithCompensationStuckAfter(30*time.Minute),
+)
+```
+
 ## Failure Handling
 
 If a compensation activity fails permanently (workflow terminated / context cancelled), the saga:

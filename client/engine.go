@@ -10,7 +10,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 	"go.uber.org/zap"
 
 	"github.com/aupv9/temporal-common/observability"
@@ -24,7 +26,8 @@ type Engine struct {
 	worker          worker.Worker
 	config          Config
 	tracingShutdown func(context.Context) error
-	logger          *zap.Logger
+	logger          log.Logger
+	syncLogger      func()               // flushes the default zap logger on shutdown; no-op for Config.Logger
 	metricsRegistry *prometheus.Registry // non-nil when Metrics.Enabled = true
 	slaEntries      []slaEntry           // registered SLA configs, populated by RegisterWorkflowWithSLA
 	shutdownOnce    sync.Once            // guards Shutdown so Start + an explicit Shutdown don't double-stop
@@ -37,18 +40,17 @@ type Engine struct {
 // New validates the config (TaskQueue required, mutually exclusive options)
 // and returns an error if the Temporal client cannot be established.
 func New(cfg Config) (*Engine, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
 	cfg.applyDefaults()
 
-	if cfg.TaskQueue == "" {
-		return nil, fmt.Errorf("temporal-common: Config.TaskQueue is required")
-	}
-
-	logger, err := zap.NewProduction()
+	logger, syncLogger, err := newLogger(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("create zap logger: %w", err)
+		return nil, err
 	}
 
-	clientOpts, extras, err := buildClientOptions(cfg, observability.NewZapLogger(logger))
+	clientOpts, extras, err := buildClientOptions(cfg, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -69,26 +71,68 @@ func New(cfg Config) (*Engine, error) {
 		config:          cfg,
 		tracingShutdown: extras.tracingShutdown,
 		logger:          logger,
+		syncLogger:      syncLogger,
 		metricsRegistry: extras.metricsRegistry,
 	}, nil
+}
+
+// newLogger returns Config.Logger, or a production zap logger (JSON to
+// stderr) with the function that flushes it.
+func newLogger(cfg Config) (log.Logger, func(), error) {
+	if cfg.Logger != nil {
+		return cfg.Logger, func() {}, nil
+	}
+	z, err := zap.NewProduction()
+	if err != nil {
+		return nil, nil, fmt.Errorf("create zap logger: %w", err)
+	}
+	return observability.NewZapLogger(z), func() { _ = z.Sync() }, nil
+}
+
+// Logger returns the logger the Engine and the Temporal SDK write to:
+// Config.Logger, or the default zap logger.
+func (e *Engine) Logger() log.Logger {
+	return e.logger
 }
 
 // buildWorkerOptions maps Config (after applyDefaults) to Temporal worker options.
 // WorkerStopTimeout comes from ShutdownTimeout so in-flight activities get the
 // configured drain window instead of the SDK default of 0 (cancel immediately).
 func buildWorkerOptions(cfg Config) worker.Options {
-	return worker.Options{
-		MaxConcurrentActivityTaskPollers:   cfg.Worker.MaxConcurrentActivityTaskPollers,
-		MaxConcurrentWorkflowTaskPollers:   cfg.Worker.MaxConcurrentWorkflowTaskPollers,
-		MaxConcurrentActivityExecutionSize: cfg.Worker.MaxConcurrentActivityExecutionSize,
-		WorkerStopTimeout:                  cfg.ShutdownTimeout,
+	opts := worker.Options{
+		MaxConcurrentActivityTaskPollers:        cfg.Worker.MaxConcurrentActivityTaskPollers,
+		MaxConcurrentWorkflowTaskPollers:        cfg.Worker.MaxConcurrentWorkflowTaskPollers,
+		MaxConcurrentActivityExecutionSize:      cfg.Worker.MaxConcurrentActivityExecutionSize,
+		MaxConcurrentWorkflowTaskExecutionSize:  cfg.Worker.MaxConcurrentWorkflowTaskExecutionSize,
+		MaxConcurrentLocalActivityExecutionSize: cfg.Worker.MaxConcurrentLocalActivityExecutionSize,
+		WorkerActivitiesPerSecond:               cfg.Worker.ActivitiesPerSecond,
+		TaskQueueActivitiesPerSecond:            cfg.Worker.TaskQueueActivitiesPerSecond,
+		WorkerStopTimeout:                       cfg.ShutdownTimeout,
 	}
+	if v := cfg.Versioning; v.enabled() {
+		opts.DeploymentOptions = worker.DeploymentOptions{
+			UseVersioning: true,
+			Version: worker.WorkerDeploymentVersion{
+				DeploymentName: v.DeploymentName,
+				BuildID:        v.BuildID,
+			},
+			DefaultVersioningBehavior: v.DefaultBehavior,
+		}
+	}
+	return opts
 }
 
 // RegisterWorkflow registers a workflow function with the Temporal worker.
 // Must be called before Start.
 func (e *Engine) RegisterWorkflow(w interface{}) {
 	e.worker.RegisterWorkflow(w)
+}
+
+// RegisterWorkflowWithOptions registers a workflow function with options,
+// e.g. a VersioningBehavior that overrides Config.Versioning.DefaultBehavior
+// for this workflow type. Must be called before Start.
+func (e *Engine) RegisterWorkflowWithOptions(w interface{}, opts workflow.RegisterOptions) {
+	e.worker.RegisterWorkflowWithOptions(w, opts)
 }
 
 // RegisterActivity registers an activity function or struct with the Temporal worker.
@@ -147,7 +191,7 @@ func (e *Engine) ServeMetrics(ctx context.Context, addr string) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		e.logger.Info("metrics server starting", zap.String("addr", addr))
+		e.logger.Info("metrics server starting", "addr", addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errCh <- err
 		}

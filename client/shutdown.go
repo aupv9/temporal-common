@@ -6,8 +6,6 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
-	"go.uber.org/zap"
 )
 
 // tracingFlushTimeout bounds the span flush that runs after the worker has
@@ -30,9 +28,9 @@ func (e *Engine) Start(ctx context.Context) error {
 		return err
 	}
 	e.logger.Info("temporal worker started",
-		zap.String("taskQueue", e.config.TaskQueue),
-		zap.String("namespace", e.config.Namespace),
-		zap.String("hostPort", e.config.HostPort),
+		"taskQueue", e.config.TaskQueue,
+		"namespace", e.config.Namespace,
+		"hostPort", e.config.HostPort,
 	)
 
 	// SLA monitors must stop on any shutdown trigger, including OS signals that
@@ -50,7 +48,7 @@ func (e *Engine) Start(ctx context.Context) error {
 	case <-ctx.Done():
 		e.logger.Info("context cancelled, shutting down")
 	case sig := <-sigCh:
-		e.logger.Info("received signal, shutting down", zap.String("signal", sig.String()))
+		e.logger.Info("received signal, shutting down", "signal", sig.String())
 	}
 
 	stopMonitors()
@@ -70,7 +68,7 @@ func (e *Engine) Start(ctx context.Context) error {
 //     worker drain, so a slow drain cannot leave the flush with an expired context.
 func (e *Engine) Shutdown(ctx context.Context) error {
 	e.shutdownOnce.Do(func() {
-		e.logger.Info("stopping worker", zap.Duration("drainTimeout", e.config.ShutdownTimeout))
+		e.logger.Info("stopping worker", "drainTimeout", e.config.ShutdownTimeout)
 		e.worker.Stop() // blocks up to WorkerStopTimeout
 		e.logger.Info("worker stopped")
 
@@ -80,10 +78,12 @@ func (e *Engine) Shutdown(ctx context.Context) error {
 		flushCtx, cancel := context.WithTimeout(ctx, tracingFlushTimeout)
 		defer cancel()
 		if err := e.tracingShutdown(flushCtx); err != nil {
-			e.logger.Warn("tracing shutdown error", zap.Error(err))
+			e.logger.Warn("tracing shutdown error", "error", err)
 		}
 
-		_ = e.logger.Sync()
+		if e.syncLogger != nil {
+			e.syncLogger()
+		}
 	})
 	return nil
 }

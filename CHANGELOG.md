@@ -8,6 +8,41 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
+### Added
+
+- Saga alerting: `temporal_common_saga_compensation_stuck_total` when a
+  saga is still compensating `WithCompensationStuckAfter` after it started
+  (default 15 minutes; a step keeps failing), plus
+  `temporal_common_saga_compensation_failed_total` and
+  `temporal_common_saga_past_pivot_total`. The stuck check adds one durable
+  timer to compensating sagas, guarded by `workflow.GetVersion`
+  (`temporal-common-saga-compensation-stuck-timer-2026-12`): sagas already
+  compensating when you upgrade finish without it.
+- `Config.Logger` accepts any Temporal `log.Logger` (slog through
+  `log.NewStructuredLogger`, zap through `NewZapLogger`) for the engine's,
+  the SDK's and workflows' logs; `Engine.Logger` returns it.
+- `WorkerConfig.ActivitiesPerSecond` (per worker) and
+  `TaskQueueActivitiesPerSecond` (per task queue, enforced by the server),
+  `MaxConcurrentWorkflowTaskExecutionSize` and
+  `MaxConcurrentLocalActivityExecutionSize`.
+- Worker Deployment Versioning: `Config.Versioning` (deployment name, build
+  ID, default behavior auto-upgrade or pinned),
+  `Engine.RegisterWorkflowWithOptions` for per-workflow behavior, and
+  `SetCurrentDeploymentVersion` for deploy pipelines.
+- `NewCodecServer` with CORS for the Temporal Web UI (`AllowedOrigins`) and
+  an `Authorize` hook.
+
+### Changed
+
+- With `TLSConfig.CAFile`, the CA bundle is reloaded from disk when it
+  changes, so the server CA can be rotated without restarting. The library
+  verifies server certificates itself on each handshake against the current
+  bundle (chain, server-auth usage, validity and server name — `ServerName`
+  or the host of `HostPort`). `New` now fails when no server name can be
+  determined.
+- `New` rejects `Config.Versioning` with only one of `DeploymentName` /
+  `BuildID`, and negative rate limits.
+
 ## [0.2.0] - 2026-12-05
 
 ### Changed

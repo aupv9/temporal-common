@@ -32,7 +32,8 @@ The client certificate is served through `tls.Config.GetClientCertificate` and r
 
 - A new certificate is used from the next TLS handshake (gRPC keeps connections open, so this happens on reconnect).
 - If a reload fails (half-written file, missing key), the last good certificate stays in use and the error is logged.
-- The CA file is loaded once at startup.
+
+The CA file is reloaded the same way, so the **server's CA can be rotated** without restarting: deploy a bundle containing both the old and the new CA, switch the server to its new certificate, then deploy a bundle with only the new CA. `tls.Config` cannot swap root CAs once in use, so with `CAFile` the library performs the standard verification itself on every handshake, against the bundle currently on disk: chain to a trusted CA, server-auth key usage, validity period and the server name — `ServerName`, or the host of `HostPort` (DNS name or IP address). A bundle that fails to load keeps the last good one. Without `CAFile`, Go's standard verification against the system roots applies.
 
 ## Payload encryption
 
@@ -60,10 +61,15 @@ engine, err := temporalcommon.New(temporalcommon.Config{ /* ... */ Encryption: k
 The Temporal Web UI and CLI show encrypted payloads as opaque bytes. Run a codec server so authorised users can read them:
 
 ```go
-mux.Handle("/codec/", http.StripPrefix("/codec",
-    temporalcommon.NewCodecHTTPHandler(temporalcommon.NewEncryptionCodec(keys))))
+mux.Handle("/codec/", http.StripPrefix("/codec", temporalcommon.NewCodecServer(temporalcommon.CodecServerOptions{
+    AllowedOrigins: []string{"https://temporal-ui.example.com"}, // or https://cloud.temporal.io
+    Authorize: func(r *http.Request) error {
+        return verifyAccessToken(r.Header.Get("Authorization"), r.Header.Get("X-Namespace"))
+    },
+}, temporalcommon.NewEncryptionCodec(keys))))
 ```
 
-- It decrypts anything it is sent: **always put it behind authentication** (SSO proxy, mTLS) and restrict who can reach it.
-- When the Web UI calls it from the browser, configure CORS for the UI's origin.
+- It decrypts anything it is sent: **always authorize callers** and serve it over TLS. `Authorize` runs before every encode/decode; an error returns 401 without details. In the Web UI's codec settings, enable "Pass access token" so the UI forwards the user's token in `Authorization` (or "Include cross-origin credentials" for cookie-based auth).
+- CORS: the Web UI calls the codec server from the browser. Origins in `AllowedOrigins` (exact scheme/host/port) get the CORS headers, preflights are answered without authorization (browsers send them without credentials), and requests from any other origin are rejected with 403. Requests without an `Origin` header — the CLI, workers — are allowed subject to `Authorize`.
 - Configure the endpoint in the Web UI (namespace settings) or `temporal --codec-endpoint`.
+- `NewCodecHTTPHandler` is the bare protocol handler without CORS or authorization, for use behind a proxy that already does both.

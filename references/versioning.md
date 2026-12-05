@@ -82,3 +82,27 @@ Prefer a new workflow type (e.g. `ProcessRequestWorkflowV2`) when:
 - More than 3 active version branches exist in the workflow
 - The new flow is fundamentally different (different saga shape)
 - The migration would require more than 5 `GetVersion` calls
+
+## Worker Deployment Versioning
+
+`GetVersion` keeps running executions compatible when one set of workers runs every version of the code. Worker Deployment Versioning is the server-side alternative: each build registers as a version of a deployment, and the server decides which version runs each workflow.
+
+```go
+engine, _ := temporalcommon.New(temporalcommon.Config{
+    TaskQueue: "payments",
+    Versioning: temporalcommon.VersioningConfig{
+        DeploymentName:  "payments-worker",
+        BuildID:         os.Getenv("GIT_SHA"),
+        DefaultBehavior: workflow.VersioningBehaviorAutoUpgrade, // the default
+    },
+})
+engine.RegisterWorkflow(PaymentWorkflow) // DefaultBehavior
+engine.RegisterWorkflowWithOptions(BatchWorkflow, workflow.RegisterOptions{
+    VersioningBehavior: workflow.VersioningBehaviorPinned,
+})
+```
+
+- **AutoUpgrade** (default): a running workflow moves to the current version on its next workflow task. Incompatible changes still need `GetVersion`; versioning adds controlled rollout (ramping, rollback by switching the current version).
+- **Pinned**: a workflow stays on the build it started on until it completes. Changes need no `GetVersion`, but old builds must keep running until their workflows drain — good for short workflows, costly for long ones.
+- A new build receives **no new workflows until it is made current**. After its workers are up, promote it once from the deploy pipeline: `temporalcommon.SetCurrentDeploymentVersion(ctx, client, "payments-worker", sha)` or `temporal worker deployment set-current-version`. Do not promote from every replica at startup.
+- Library changes to workflow behaviour (presets, saga) remain guarded by `GetVersion` either way, so running executions replay safely whether or not you use versioning.

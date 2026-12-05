@@ -172,7 +172,9 @@ temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{WarnAfter: time.Hour, Brea
 // Schedule — gọi mỗi lần deploy
 temporalcommon.UpsertSchedule(ctx, engine.Client(), engine.TaskQueue(), MyWorkflow, input, opts)
 
-// Bảo mật: Config{APIKey: ..., Encryption: keyProvider} — xem references/security.md
+// Bảo mật: Config{APIKey: ..., Encryption: keyProvider}; codec server: temporalcommon.NewCodecServer(opts, codec) — xem references/security.md
+// Vận hành: Config{Logger: ..., Worker: WorkerConfig{TaskQueueActivitiesPerSecond: ...}, Versioning: VersioningConfig{DeploymentName, BuildID}}
+// Saga kẹt compensation → metric temporal_common_saga_compensation_stuck_total (WithCompensationStuckAfter)
 
 // Idempotency
 key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx)) // ổn định qua retry, duy nhất theo run

@@ -143,13 +143,14 @@ func TestSaga_CompensatesStepThatCompletesAfterCancellation(t *testing.T) {
 // cancellation must replay unchanged. The histories were recorded from
 // sagaCancelMidStepWorkflow by TestRecordSagaCancelMidStepHistory:
 //
-//   - saga-cancel-mid-step.v0.1.0.json: with v0.1.0, before the change. The
-//     cancelled Charge failed at once and Release ran before Charge
-//     completed (the bug: the charge was never refunded).
-//   - saga-cancel-mid-step.json: with the current code (version marker,
-//     Charge's outcome awaited, Refund then Release).
+//   - saga-cancel-mid-step.v0.1.0.json: with v0.1.0, before presets waited
+//     for cancellation. The cancelled Charge failed at once and Release ran
+//     before Charge completed (the bug: the charge was never refunded).
+//   - saga-cancel-mid-step.v0.2.0.json: with v0.2.0 (Charge's outcome
+//     awaited, Refund then Release), before the stuck-compensation timer.
+//   - saga-cancel-mid-step.json: with the current code.
 //
-// Never re-record the v0.1.0 history.
+// Never re-record the histories of a released version (*.vX.Y.Z.json).
 func TestSagaCancelMidStep_Replay(t *testing.T) {
 	tctest.ReplayHistoriesFromDir(t, "testdata/histories", sagaCancelMidStepWorkflow)
 }

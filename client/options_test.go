@@ -91,7 +91,7 @@ func TestBuildClientOptions_APIKey_KeepsExplicitTLS(t *testing.T) {
 
 	require.NotNil(t, v.o.ConnectionOptions.TLS)
 	assert.Equal(t, "ns.tmprl.cloud", v.o.ConnectionOptions.TLS.ServerName)
-	assert.NotNil(t, v.o.ConnectionOptions.TLS.RootCAs)
+	assert.NotNil(t, v.o.ConnectionOptions.TLS.VerifyConnection, "server certificates are verified against the CA file")
 }
 
 func TestBuildClientOptions_BothAPIKeyFields_Error(t *testing.T) {
@@ -260,7 +260,7 @@ func TestBuildTLSConfig_UsesReloader(t *testing.T) {
 	c1, k1 := selfSignedPEM(t, "cert-v1")
 	writePair(t, certFile, keyFile, c1, k1, time.Now())
 
-	tlsCfg, err := buildTLSConfig(&TLSConfig{CertFile: certFile, KeyFile: keyFile}, nil)
+	tlsCfg, err := buildTLSConfig(&TLSConfig{CertFile: certFile, KeyFile: keyFile}, "temporal.example.com:7233", nil)
 	require.NoError(t, err)
 	assert.Empty(t, tlsCfg.Certificates, "a static certificate would never rotate")
 	require.NotNil(t, tlsCfg.GetClientCertificate)

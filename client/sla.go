@@ -10,7 +10,6 @@ import (
 
 	filterpb "go.temporal.io/api/filter/v1"
 	workflowservice "go.temporal.io/api/workflowservice/v1"
-	"go.uber.org/zap"
 )
 
 // SLABreachEvent is delivered to SLAConfig.AlertFn when a workflow exceeds
@@ -118,10 +117,10 @@ func (e *Engine) runSLAMonitor(ctx context.Context, entry slaEntry) {
 	alerted := make(map[string]bool)
 
 	e.logger.Info("sla monitor started",
-		zap.String("workflowType", entry.workflowType),
-		zap.Duration("warnAfter", cfg.WarnAfter),
-		zap.Duration("alertAfter", cfg.AlertAfter),
-		zap.Duration("pollInterval", interval),
+		"workflowType", entry.workflowType,
+		"warnAfter", cfg.WarnAfter,
+		"alertAfter", cfg.AlertAfter,
+		"pollInterval", interval,
 	)
 
 	for {
@@ -149,8 +148,8 @@ func (e *Engine) checkSLA(ctx context.Context, entry slaEntry, alerted map[strin
 	})
 	if err != nil {
 		e.logger.Error("sla monitor: list open workflows failed",
-			zap.String("workflowType", entry.workflowType),
-			zap.Error(err),
+			"workflowType", entry.workflowType,
+			"error", err,
 		)
 		return
 	}
@@ -169,9 +168,9 @@ func (e *Engine) checkSLA(ctx context.Context, entry slaEntry, alerted map[strin
 				Level:        "alert",
 			}
 			e.logger.Error("sla breach: alert threshold exceeded",
-				zap.String("workflowID", wfID),
-				zap.Duration("runningFor", runningFor),
-				zap.Duration("alertAfter", cfg.AlertAfter),
+				"workflowID", wfID,
+				"runningFor", runningFor,
+				"alertAfter", cfg.AlertAfter,
 			)
 			alerted[wfID] = true
 			if cfg.AlertFn != nil {
@@ -182,9 +181,9 @@ func (e *Engine) checkSLA(ctx context.Context, entry slaEntry, alerted map[strin
 
 		if cfg.WarnAfter > 0 && runningFor >= cfg.WarnAfter {
 			e.logger.Warn("sla breach: warn threshold exceeded",
-				zap.String("workflowID", wfID),
-				zap.Duration("runningFor", runningFor),
-				zap.Duration("warnAfter", cfg.WarnAfter),
+				"workflowID", wfID,
+				"runningFor", runningFor,
+				"warnAfter", cfg.WarnAfter,
 			)
 		}
 	}
