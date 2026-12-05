@@ -8,6 +8,8 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Changed
 
 - The activity presets and `OptionsBuilder.Apply` set `WaitForCancellation`:
