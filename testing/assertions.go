@@ -38,6 +38,9 @@ func (te *TestEnvironment) AssertActivityNotCalled(t *testing.T, activityFn inte
 
 // AssertCompensationOrder asserts that compensation activities ran in the given order.
 // Pass activities in the expected execution order (LIFO of AddCompensation order).
+// Forward steps and any other activities are ignored: only the executions of
+// the listed activities are compared, so they must have run in exactly this
+// order and with exactly these occurrences.
 //
 // Example — saga.AddCompensation(A, B, C) → compensations execute C, B, A:
 //
@@ -49,21 +52,28 @@ func (te *TestEnvironment) AssertCompensationOrder(t *testing.T, activityFns ...
 	}
 
 	expected := make([]string, len(activityFns))
+	wanted := make(map[string]bool, len(activityFns))
 	for i, fn := range activityFns {
 		expected[i] = activityName(fn)
+		wanted[expected[i]] = true
 	}
 
-	comp := te.compensationOrder
-	if len(comp) < len(expected) {
-		t.Errorf("compensation order: expected %d steps %v, got %d steps %v",
-			len(expected), expected, len(comp), comp)
+	var got []string
+	for _, name := range te.compensationOrder {
+		if wanted[name] {
+			got = append(got, name)
+		}
+	}
+
+	if len(got) != len(expected) {
+		t.Errorf("compensation order: expected %v, got %v (all executed: %v)",
+			expected, got, te.compensationOrder)
 		return
 	}
-
 	for i, want := range expected {
-		if comp[i] != want {
-			t.Errorf("compensation order[%d]: expected %q, got %q\nfull order: %v",
-				i, want, comp[i], comp)
+		if got[i] != want {
+			t.Errorf("compensation order[%d]: expected %q, got %q\nexpected: %v\ngot:      %v",
+				i, want, got[i], expected, got)
 			return
 		}
 	}

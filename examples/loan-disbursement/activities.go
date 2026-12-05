@@ -72,7 +72,7 @@ func KYCCheckActivity(ctx context.Context, input KYCInput) (KYCResult, error) {
 // ReserveFundsActivity reserves funds in the core banking system.
 func ReserveFundsActivity(ctx context.Context, input ReserveFundsInput) (ReserveFundsResult, error) {
 	info := activity.GetInfo(ctx)
-	iKey := tcactivity.IdempotencyKeyNoRetry(info) // stable key across retries for bank API
+	iKey := tcactivity.IdempotencyKey(info) // stable across retries — pass it to the bank API
 	_ = iKey
 
 	activity.RecordHeartbeat(ctx, "reserving funds")
@@ -90,7 +90,7 @@ func ReserveFundsActivity(ctx context.Context, input ReserveFundsInput) (Reserve
 // This is a pivot point — once funds leave the bank, the saga cannot fully undo it.
 func DisbursementActivity(ctx context.Context, input DisbursementInput) (DisbursementResult, error) {
 	info := activity.GetInfo(ctx)
-	iKey := tcactivity.IdempotencyKeyNoRetry(info)
+	iKey := tcactivity.IdempotencyKey(info)
 	_ = iKey
 
 	activity.RecordHeartbeat(ctx, "disbursing funds")
@@ -116,7 +116,7 @@ func NotifyBorrowerActivity(ctx context.Context, input NotifyInput) error {
 // Must be idempotent and retry-able indefinitely.
 func ReleaseReservationActivity(ctx context.Context, input ReleaseReservationInput) error {
 	info := activity.GetInfo(ctx)
-	iKey := tcactivity.IdempotencyKeyNoRetry(info)
+	iKey := tcactivity.IdempotencyKey(info)
 	_ = iKey
 
 	activity.RecordHeartbeat(ctx, "releasing reservation")

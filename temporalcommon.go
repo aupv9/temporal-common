@@ -33,12 +33,22 @@ type IdempotencyStore = activity.IdempotencyStore
 // and single-process local development.
 var NewInMemoryIdempotencyStore = activity.NewInMemoryIdempotencyStore
 
-// NewRedisIdempotencyStore creates a Redis-backed store for production use.
+// NewRedisIdempotencyStore creates a Redis-backed store for production use from
+// any go-redis v9 client (single node, Sentinel or Cluster).
 var NewRedisIdempotencyStore = activity.NewRedisIdempotencyStore
 
-// ExecuteIdempotent wraps an activity body with idempotency check-and-record.
-// Skips fn and returns the cached result if the key was already executed.
+// ExecuteIdempotent runs an activity body at most once per key: it returns the
+// recorded result if the key already completed, and claims the key so
+// concurrent attempts cannot execute it twice. Store outages fail closed with
+// a retryable error.
 var ExecuteIdempotent = activity.ExecuteIdempotent
+
+// Error types returned by ExecuteIdempotent (Temporal ApplicationError types).
+const (
+	ErrTypeIdempotencyUnavailable   = activity.ErrTypeIdempotencyUnavailable   // retryable
+	ErrTypeIdempotencyInProgress    = activity.ErrTypeIdempotencyInProgress    // retryable
+	ErrTypeIdempotencyCorruptResult = activity.ErrTypeIdempotencyCorruptResult // non-retryable
+)
 
 // ExecuteIdempotentWithTTL is like ExecuteIdempotent with a custom cache TTL.
 var ExecuteIdempotentWithTTL = activity.ExecuteIdempotentWithTTL
@@ -127,10 +137,13 @@ var IsCompensationError = activity.IsCompensationError
 // Idempotency
 // ---------------------------------------------------------------------------
 
-// IdempotencyKey returns "{WorkflowID}/{ActivityID}/{Attempt}" — unique per attempt.
+// IdempotencyKey returns "{WorkflowID}/{RunID}/{ActivityID}" — stable across
+// retries of the activity, unique per workflow run.
 var IdempotencyKey = activity.IdempotencyKey
 
-// IdempotencyKeyNoRetry returns "{WorkflowID}/{ActivityID}" — stable across retries.
+// IdempotencyKeyNoRetry is the former name of IdempotencyKey.
+//
+// Deprecated: use IdempotencyKey.
 var IdempotencyKeyNoRetry = activity.IdempotencyKeyNoRetry
 
 // ---------------------------------------------------------------------------
@@ -249,9 +262,10 @@ var DeleteSchedule = wf.DeleteSchedule
 // WorkflowHandle is a lightweight reference to a running or completed workflow execution.
 type WorkflowHandle = client.WorkflowHandle
 
-// StartOrAttach starts a workflow, or returns a handle to the already-running
-// execution if one exists for the same workflowID. Prevents double-execution
-// from API retries or at-least-once message delivery.
+// StartOrAttach starts a workflow, or returns a handle to the existing
+// execution with the same workflowID — running (AlreadyRunning) or already
+// finished (AlreadyClosed). A finished ID is never re-run, so API retries and
+// at-least-once delivery cannot execute the business process twice.
 var StartOrAttach = client.StartOrAttach
 
 // StartOrAttachWithOptions is like StartOrAttach with full StartWorkflowOptions.

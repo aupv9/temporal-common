@@ -69,7 +69,7 @@ temporalcommon.NewCompensationError("message", sagaID, step, cause)
 Mỗi activity PHẢI có:
 1. Extract idempotency key: `temporalcommon.IdempotencyKey(activity.GetInfo(ctx))`
 2. Heartbeat nếu operation > 10s: `activity.RecordHeartbeat(ctx, "...")`
-3. Check idempotency store trước khi execute
+3. Bọc side effect bằng `temporalcommon.ExecuteIdempotent(ctx, store, key, &result, fn)` — tự trả kết quả đã ghi khi retry và chặn chạy đồng thời
 4. Classify errors đúng type khi return
 
 ## Workflow Checklist
@@ -79,7 +79,7 @@ Mỗi workflow PHẢI có:
 2. Set search attributes cho observability
 3. Dùng preset options, không tự define ActivityOptions
 4. `saga.AddCompensation(...)` ngay sau mỗi step thành công
-5. `saga.SetPivot()` đúng vị trí
+5. `saga.SetPivot()` ngay SAU khi bước không thể đảo ngược (pivot) thành công — lỗi sau đó KHÔNG rollback các bước trước pivot
 6. `saga.Complete()` khi thành công
 
 ## Testing Requirements
@@ -151,6 +151,6 @@ approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequ
 })
 
 // Idempotency
-key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx))
-key := temporalcommon.IdempotencyKeyNoRetry(activity.GetInfo(ctx))
+key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx)) // ổn định qua retry, duy nhất theo run
+err := temporalcommon.ExecuteIdempotent(ctx, store, key, &result, fn)
 ```

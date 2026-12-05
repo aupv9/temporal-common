@@ -124,13 +124,17 @@ func ProcessRequestWorkflow(ctx workflow.Context, input RequestInput) error {
 }
 ```
 
-**Pivot point** — đánh dấu điểm không thể rollback hoàn toàn (ví dụ: sau khi một side effect không thể đảo ngược đã được commit ở hệ thống bên ngoài, như dữ liệu đã gửi cho bên thứ ba):
+**Pivot point** — bước không thể đảo ngược của saga (ví dụ: dữ liệu đã gửi cho bên thứ ba). Gọi `SetPivot()` ngay **sau** khi bước pivot thành công:
 
 ```go
-saga.AddCompensation(ReleaseActivity, id) // trước pivot — rollback được
-saga.SetPivot()                           // side effect đã commit ra bên ngoài — không thể hoàn tác
-// các bước sau pivot vẫn được compensate, nhưng nếu thất bại thì phát ra CompensationError
+saga.AddCompensation(ReleaseActivity, id)             // trước pivot — được hoàn tác nếu pivot lỗi
+if err := commit(ctx); err != nil { return err }      // pivot lỗi → rollback toàn bộ
+saga.SetPivot()                                       // pivot đã commit — saga chỉ còn đi tiếp
+// Lỗi sau thời điểm này KHÔNG rollback các bước trước pivot: chỉ chạy compensation
+// đăng ký sau pivot, và DLQ handler nhận sự kiện PastPivot để xử lý tiến (forward recovery).
 ```
+
+Compensation chạy trên disconnected context nên vẫn chạy khi workflow bị **cancel**. Terminate và workflow timeout bỏ qua toàn bộ code của workflow — hãy cancel saga, đừng terminate.
 
 ### 3. Error Taxonomy
 
@@ -149,20 +153,26 @@ temporalcommon.NewCompensationError("release API từ chối", sagaID, "ReleaseR
 ### 4. Idempotency Key
 
 ```go
-func SubmitActivity(ctx context.Context, input SubmitInput) error {
-    info := activity.GetInfo(ctx)
+func SubmitActivity(ctx context.Context, input SubmitInput) (SubmitResult, error) {
+    // Ổn định qua các lần retry, duy nhất theo từng workflow run → "workflow-123/<runID>/5"
+    key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx))
 
-    // Key theo từng lần retry — key khác nhau mỗi lần retry
-    // (dùng khi downstream KHÔNG idempotent)
-    key := temporalcommon.IdempotencyKey(info)
-    // → "workflow-123/submit-act/2"
-
-    // Key ổn định — giống nhau qua các lần retry
-    // (dùng khi downstream CÓ idempotent, ví dụ: API nhận header Idempotency-Key)
-    key = temporalcommon.IdempotencyKeyNoRetry(info)
-    // → "workflow-123/submit-act"
+    var result SubmitResult
+    err := temporalcommon.ExecuteIdempotent(ctx, store, key, &result, func() error {
+        r, err := externalAPI.Submit(input, key) // truyền key cho downstream nếu hỗ trợ
+        result = r
+        return err
+    })
+    return result, err
 }
 ```
+
+`ExecuteIdempotent` đảm bảo phần thân chạy tối đa một lần cho mỗi key:
+- retry sau khi kết quả bị mất sẽ nhận lại kết quả đã ghi, không thực thi lần nữa;
+- key được giành quyền (claim) với lease, tự gia hạn khi đang chạy, nên hai lần thử đồng thời không bao giờ cùng thực thi. Claim của worker bị crash hết hạn sau `DefaultLease` (30s);
+- nếu store không truy cập được thì **dừng lại (fail closed)** với lỗi retryable `IdempotencyStoreUnavailable`.
+
+Store cho production: `temporalcommon.NewRedisIdempotencyStore(rdb, "my-service")` với bất kỳ client go-redis v9 nào (single node, Sentinel, Cluster). `IdempotencyKeyNoRetry` là alias deprecated của `IdempotencyKey`.
 
 ### 5. Workflow Versioning
 
@@ -273,13 +283,20 @@ Structured logging qua `go.uber.org/zap` được wire tự động.
 
 | Metric | Loại | Mô tả |
 |---|---|---|
-| `temporal_workflow_started_total` | Counter | Số workflow được khởi động |
-| `temporal_workflow_completed_total` | Counter | Số workflow hoàn thành thành công |
-| `temporal_workflow_failed_total` | Counter | Số workflow thất bại |
-| `temporal_activity_started_total` | Counter | Số activity task bắt đầu |
-| `temporal_activity_completed_total` | Counter | Số activity hoàn thành |
-| `temporal_activity_failed_total` | Counter | Số activity thất bại |
-| `temporal_activity_execution_latency_seconds` | Histogram | Thời gian thực thi activity |
+| `temporal_workflow_completed` | Counter | Số workflow hoàn thành thành công |
+| `temporal_workflow_failed` | Counter | Số workflow thất bại |
+| `temporal_workflow_canceled` | Counter | Số workflow bị huỷ |
+| `temporal_workflow_endtoend_latency` | Histogram | Thời gian workflow từ lúc bắt đầu tới khi kết thúc |
+| `temporal_workflow_task_schedule_to_start_latency` | Histogram | Thời gian workflow task chờ trong hàng đợi — dấu hiệu worker quá tải |
+| `temporal_workflow_task_execution_failed` | Counter | Workflow task lỗi (panic, non-determinism) |
+| `temporal_activity_execution_latency` | Histogram | Thời gian thực thi activity |
+| `temporal_activity_execution_failed` | Counter | Số lần thử activity bị lỗi |
+| `temporal_activity_schedule_to_start_latency` | Histogram | Thời gian activity chờ trong hàng đợi — dấu hiệu worker quá tải |
+| `temporal_worker_task_slots_available` | Gauge | Số slot trống của worker |
+| `temporal_request` | Counter | Số RPC từ client tới server |
+| `temporal_common_metric_registration_errors_total` | Counter | Metric mà thư viện không đăng ký được — cảnh báo nếu > 0 |
+
+Tên metric giữ nguyên như Temporal SDK phát ra, tag của SDK thành label (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histogram tính bằng giây. Scraper dùng định dạng OpenMetrics sẽ thấy counter có hậu tố `_total`. Metric của worker chỉ có khi chạy worker thật; test environment của SDK không phát ra chúng.
 
 ---
 
@@ -290,7 +307,7 @@ temporal-common/
 ├── temporalcommon.go         # Root facade — single import cho consuming project
 ├── activity/
 │   ├── errors.go             # Error taxonomy (Retryable, Business, Compensation)
-│   ├── idempotency.go        # IdempotencyKey, IdempotencyKeyNoRetry
+│   ├── idempotency.go        # IdempotencyKey (ổn định theo run)
 │   └── options.go            # Retry preset (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct với default an toàn
@@ -336,8 +353,8 @@ func XxxActivity(ctx context.Context, input XxxInput) (XxxResult, error) {
     // 2. Heartbeat nếu operation > 10s
     activity.RecordHeartbeat(ctx, "đang xử lý...")
 
-    // 3. Check idempotency store trước khi thực thi
-    // (tránh double-execution khi retry)
+    // 3. Bọc side effect bằng ExecuteIdempotent(ctx, store, iKey, &result, fn)
+    // (retry nhận lại kết quả đã ghi, chặn hai lần thử chạy đồng thời)
 
     // 4. Classify error đúng loại khi trả về
     // → business error: NewBusinessError
@@ -368,7 +385,7 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
     // 5. AddCompensation ngay sau mỗi step thành công
     saga.AddCompensation(RollbackXxx, result.ID)
 
-    // 6. SetPivot đúng vị trí
+    // 6. SetPivot ngay SAU khi bước pivot (không thể đảo ngược) thành công
     saga.SetPivot()
 
     // 7. Complete khi thành công

@@ -6,32 +6,32 @@ import (
 	"go.temporal.io/sdk/activity"
 )
 
-// IdempotencyKey returns a unique key per workflow + activity + attempt.
+// IdempotencyKey returns the idempotency key for the current activity
+// execution: stable across all retry attempts of the activity, unique per
+// workflow run.
 //
-// Format: "{WorkflowID}/{ActivityID}/{Attempt}"
+// Format: "{WorkflowID}/{RunID}/{ActivityID}"
 //
-// Use when the downstream system is NOT idempotent — each retry attempt
-// should be treated as a distinct request. This prevents double-execution
-// if the activity succeeds but the response is lost before Temporal records it.
+// Retries of the same activity reuse the key, so ExecuteIdempotent returns the
+// recorded result instead of executing twice when an attempt succeeded but its
+// completion was lost. Pass the same key to downstream systems that accept an
+// idempotency-key header.
+//
+// The RunID is part of the key on purpose: activity IDs restart in every run,
+// so without it a continue-as-new run, a cron run or a re-started workflow
+// with the same ID would receive the previous run's recorded results.
 func IdempotencyKey(info activity.Info) string {
-	return fmt.Sprintf("%s/%s/%d",
+	return fmt.Sprintf("%s/%s/%s",
 		info.WorkflowExecution.ID,
+		info.WorkflowExecution.RunID,
 		info.ActivityID,
-		info.Attempt,
 	)
 }
 
-// IdempotencyKeyNoRetry returns a stable key across all retry attempts
-// for the same workflow + activity.
+// IdempotencyKeyNoRetry is the former name of IdempotencyKey.
 //
-// Format: "{WorkflowID}/{ActivityID}"
-//
-// Use when the downstream system IS idempotent and deduplicates by key —
-// retries should reuse the same key so the system returns the cached result.
-// Example: external APIs that accept an idempotency-key header.
+// Deprecated: use IdempotencyKey — it is now stable across retries. The old
+// IdempotencyKey varied per attempt and therefore did not prevent duplicates.
 func IdempotencyKeyNoRetry(info activity.Info) string {
-	return fmt.Sprintf("%s/%s",
-		info.WorkflowExecution.ID,
-		info.ActivityID,
-	)
+	return IdempotencyKey(info)
 }

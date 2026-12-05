@@ -10,8 +10,13 @@ import (
 	"go.uber.org/zap"
 )
 
+// tracingFlushTimeout bounds the span flush that runs after the worker has
+// drained. It gets its own budget because worker.Stop may consume the whole
+// ShutdownTimeout.
+const tracingFlushTimeout = 5 * time.Second
+
 // Start launches the Temporal worker and blocks until ctx is cancelled or
-// SIGTERM/SIGINT is received. Performs graceful shutdown within ShutdownTimeout.
+// SIGTERM/SIGINT is received, then shuts down gracefully (see Shutdown).
 //
 // Typical usage:
 //
@@ -30,8 +35,11 @@ func (e *Engine) Start(ctx context.Context) error {
 		zap.String("hostPort", e.config.HostPort),
 	)
 
-	// Launch SLA monitors for any workflows registered with RegisterWorkflowWithSLA.
-	e.startSLAMonitors(ctx)
+	// SLA monitors must stop on any shutdown trigger, including OS signals that
+	// leave ctx itself uncancelled.
+	monitorCtx, stopMonitors := context.WithCancel(ctx)
+	defer stopMonitors()
+	e.startSLAMonitors(monitorCtx)
 
 	// Listen for context cancellation or OS signals.
 	sigCh := make(chan os.Signal, 1)
@@ -45,44 +53,38 @@ func (e *Engine) Start(ctx context.Context) error {
 		e.logger.Info("received signal, shutting down", zap.String("signal", sig.String()))
 	}
 
-	return e.shutdown()
+	stopMonitors()
+	// ctx is already done here; tracing flush needs a live context.
+	return e.Shutdown(context.Background())
 }
 
-// shutdown stops the worker and closes the client within ShutdownTimeout.
-func (e *Engine) shutdown() error {
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), e.config.ShutdownTimeout)
-	defer cancel()
-
-	e.logger.Info("stopping worker", zap.Duration("timeout", e.config.ShutdownTimeout))
-	e.worker.Stop()
-	e.logger.Info("worker stopped")
-
-	e.client.Close()
-	e.logger.Info("temporal client closed")
-
-	if err := e.tracingShutdown(shutdownCtx); err != nil {
-		e.logger.Warn("tracing shutdown error", zap.Error(err))
-	}
-
-	_ = e.logger.Sync()
-	return nil
-}
-
-// Shutdown performs a graceful shutdown without blocking on OS signals.
-// Use this when you manage the lifecycle externally (e.g., in tests or
-// custom signal handling).
+// Shutdown stops the worker, closes the client and flushes tracing. It is safe
+// to call more than once and from Start; only the first call does the work.
+//
+// Order and budgets:
+//  1. worker.Stop waits up to Config.ShutdownTimeout for in-flight activities
+//     (WorkerStopTimeout), then cancels the rest.
+//  2. The Temporal client is closed.
+//  3. Pending spans are flushed within tracingFlushTimeout (5s), further
+//     bounded by ctx's deadline if it has one. This budget starts after the
+//     worker drain, so a slow drain cannot leave the flush with an expired context.
 func (e *Engine) Shutdown(ctx context.Context) error {
-	timeoutCtx, cancel := context.WithTimeout(ctx, e.config.ShutdownTimeout)
-	defer cancel()
+	e.shutdownOnce.Do(func() {
+		e.logger.Info("stopping worker", zap.Duration("drainTimeout", e.config.ShutdownTimeout))
+		e.worker.Stop() // blocks up to WorkerStopTimeout
+		e.logger.Info("worker stopped")
 
-	e.worker.Stop()
-	e.client.Close()
+		e.client.Close()
+		e.logger.Info("temporal client closed")
 
-	if err := e.tracingShutdown(timeoutCtx); err != nil {
-		e.logger.Warn("tracing shutdown error", zap.Error(err))
-	}
+		flushCtx, cancel := context.WithTimeout(ctx, tracingFlushTimeout)
+		defer cancel()
+		if err := e.tracingShutdown(flushCtx); err != nil {
+			e.logger.Warn("tracing shutdown error", zap.Error(err))
+		}
 
-	_ = e.logger.Sync()
+		_ = e.logger.Sync()
+	})
 	return nil
 }
 

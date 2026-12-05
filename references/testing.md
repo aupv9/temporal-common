@@ -9,12 +9,12 @@ Every feature must have all three:
 ```go
 func TestIdempotencyKey(t *testing.T) {
     info := activity.Info{
-        WorkflowExecution: workflow.Execution{ID: "wf-1"},
+        WorkflowExecution: workflow.Execution{ID: "wf-1", RunID: "run-1"},
         ActivityID: "act-1",
         Attempt:    2,
     }
-    assert.Equal(t, "wf-1/act-1/2", activity.IdempotencyKey(info))
-    assert.Equal(t, "wf-1/act-1", activity.IdempotencyKeyNoRetry(info))
+    // Stable across attempts, unique per run.
+    assert.Equal(t, "wf-1/run-1/act-1", activity.IdempotencyKey(info))
 }
 ```
 
@@ -77,7 +77,7 @@ env.RegisterDelayedCallback(func() {
 
 ## How AssertCompensationOrder Works
 
-`TrackCompensations()` installs an `OnActivityStarted` listener that records every activity name in execution order into `te.compensationOrder`. `AssertCompensationOrder` then verifies the slice matches the expected order.
+`TrackCompensations()` installs an `OnActivityStarted` listener that records every activity name in execution order into `te.compensationOrder`. `AssertCompensationOrder` keeps only the executions of the activities you pass (forward steps and DLQ sinks are ignored) and verifies they ran in exactly that order and number.
 
 Because Temporal test execution is synchronous (no goroutines), the order is deterministic and matches the LIFO order of `saga.AddCompensation` calls.
 
@@ -85,7 +85,11 @@ Because Temporal test execution is synchronous (no goroutines), the order is det
 
 - [ ] Activity returns retryable error → Temporal retries, workflow eventually succeeds
 - [ ] Activity returns business error → workflow fails immediately, no retry
-- [ ] A step fails before pivot → compensation runs in LIFO order
-- [ ] A step fails after pivot → compensation attempted, `CompensationError` emitted
+- [ ] A step (or the pivot itself) fails before `SetPivot()` → full compensation in LIFO order
+- [ ] A step fails after `SetPivot()` → pre-pivot steps NOT compensated, DLQ gets a `PastPivot` event
+- [ ] Workflow cancelled mid-saga → compensation still runs (`env.Env().CancelWorkflow` via `RegisterDelayedCallback`)
+- [ ] Compensation fails permanently → DLQ handler called, remaining steps still compensated
+- [ ] Activity retried after its completion was lost → `ExecuteIdempotent` returns the recorded result, side effect runs once
+- [ ] Two attempts of the same activity run concurrently → side effect runs once
 - [ ] Duplicate execution (same workflowID) → idempotency key prevents double-processing
 - [ ] Approval timeout → workflow returns `ApprovalResult{TimedOut: true}`

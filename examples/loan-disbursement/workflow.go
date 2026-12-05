@@ -116,10 +116,7 @@ func LoanDisbursementWorkflow(ctx workflow.Context, input LoanDisbursementInput)
 		Reason:        "disbursement failed — rolling back",
 	})
 
-	// PIVOT POINT: funds are committed externally — no full rollback past here.
-	saga.SetPivot()
-
-	// Step 4: Disburse funds (external API)
+	// Step 4: Disburse funds (external API) — the PIVOT step.
 	var disbursement DisbursementResult
 	if err := workflow.ExecuteActivity(extCtx, DisbursementActivity, DisbursementInput{
 		LoanID:        input.LoanID,
@@ -127,9 +124,14 @@ func LoanDisbursementWorkflow(ctx workflow.Context, input LoanDisbursementInput)
 		Amount:        input.Amount,
 		AccountNumber: input.AccountNumber,
 	}).Get(ctx, &disbursement); err != nil {
-		// Past the pivot — compensation runs but is logged as CompensationError.
+		// The pivot did not commit → full rollback (the reservation is released).
 		return LoanDisbursementResult{}, fmt.Errorf("disbursement failed: %w", err)
 	}
+
+	// PIVOT COMMITTED: funds have left the bank. From here the saga can only be
+	// completed, never rolled back — a later failure must NOT release the
+	// reservation; it is reported to the DLQ handler for forward recovery.
+	saga.SetPivot()
 
 	_ = workflow.UpsertTypedSearchAttributes(ctx, saStage.ValueSet("NOTIFYING"))
 

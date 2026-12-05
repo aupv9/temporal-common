@@ -36,8 +36,17 @@ type Config struct {
 	// Worker controls concurrency limits for the Temporal worker.
 	Worker WorkerConfig
 
-	// ShutdownTimeout is how long to wait for in-flight activities to complete
-	// before forcing shutdown. Default: 30s.
+	// ShutdownTimeout is how long the worker waits for in-flight activities to
+	// finish after shutdown starts (SIGTERM, ctx cancellation or Shutdown). It is
+	// passed to the Temporal worker as WorkerStopTimeout; activities still running
+	// when it elapses are cancelled and retried elsewhere per their retry policy.
+	// Default: 30s.
+	//
+	// Long-running activities should watch ctx.Done() or
+	// activity.GetWorkerStopChannel(ctx) to checkpoint (heartbeat) and exit early.
+	//
+	// On Kubernetes, terminationGracePeriodSeconds must exceed ShutdownTimeout plus
+	// a few seconds for tracing flush, otherwise the pod is SIGKILLed mid-drain.
 	ShutdownTimeout time.Duration
 
 	// Interceptors are additional client interceptors, e.g. a tracing interceptor

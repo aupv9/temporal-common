@@ -30,9 +30,21 @@ type CompensationFailureEvent struct {
 
 	// OccurredAt is workflow.Now(ctx) at the moment of failure — deterministic.
 	OccurredAt time.Time
+
+	// PastPivot is true when the saga failed after its pivot (see Saga.SetPivot).
+	// In that case no compensation step failed: the event reports that the
+	// pre-pivot steps listed in SkippedSteps were deliberately NOT rolled back
+	// and the saga needs forward recovery by an operator. StepName is
+	// "saga-pivot" and StepIndex is the pivot position.
+	PastPivot bool
+
+	// SkippedSteps lists, in LIFO order, the compensation steps that were not
+	// executed because the saga had passed its pivot. Empty unless PastPivot.
+	SkippedSteps []string
 }
 
-// CompensationDLQHandler is notified when a saga compensation step fails permanently.
+// CompensationDLQHandler is notified when a saga compensation step fails
+// permanently, and when a saga fails after its pivot (event.PastPivot = true).
 //
 // Implementations are called synchronously inside Saga.Compensate(), within the
 // workflow coroutine. They MAY call workflow.ExecuteActivity to durably persist

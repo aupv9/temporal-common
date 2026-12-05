@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	tctest "github.com/yourorg/temporal-common/testing"
 	"github.com/yourorg/temporal-common/workflow"
+	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
 )
 
@@ -212,4 +213,100 @@ func TestSaga_DLQHandler_RemainingStepsExecuteAfterDLQFailure(t *testing.T) {
 	// Both compensation steps and both DLQ sink calls must have been attempted.
 	env.AssertActivityCalled(t, compensationFailActivity)
 	env.AssertActivityCalled(t, dlqSinkActivity)
+}
+
+// sagaPastPivotDLQWorkflow: one compensatable step, pivot committed, then the
+// saga fails → the DLQ handler must receive a PastPivot event and the
+// pre-pivot compensation must NOT run.
+func sagaPastPivotDLQWorkflow(ctx goworkflow.Context) error {
+	ctx = goworkflow.WithActivityOptions(ctx, goworkflow.ActivityOptions{
+		StartToCloseTimeout: 5 * time.Second,
+	})
+	saga := workflow.NewSaga(ctx, workflow.WithDLQHandler(workflow.NewActivityDLQHandler(dlqSinkActivity)))
+	defer saga.Compensate()
+
+	if err := goworkflow.ExecuteActivity(ctx, forwardStepActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	saga.AddCompensation(compensationOKActivity)
+	saga.SetPivot()
+
+	return errors.New("post-pivot step failed")
+}
+
+func TestSaga_DLQHandler_PastPivotEventReported(t *testing.T) {
+	var captured workflow.CompensationFailureEvent
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+
+	env.MockActivity(forwardStepActivity).Return(nil)
+	env.MockActivity(dlqSinkActivity).RunFn(func(_ context.Context, evt workflow.CompensationFailureEvent) error {
+		captured = evt
+		return nil
+	})
+
+	env.ExecuteWorkflow(sagaPastPivotDLQWorkflow)
+
+	env.AssertWorkflowFailed(t, "post-pivot step failed")
+	env.AssertActivityNotCalled(t, compensationOKActivity)
+	require.Equal(t, 1, env.ActivityCallCount(dlqSinkActivity), "exactly one forward-recovery event")
+	assert.True(t, captured.PastPivot)
+	assert.Equal(t, "saga-pivot", captured.StepName)
+	assert.Equal(t, 1, captured.StepIndex)
+	require.Len(t, captured.SkippedSteps, 1)
+	assert.Contains(t, captured.SkippedSteps[0], "compensationOKActivity")
+	assert.Contains(t, captured.ErrorMessage, "forward recovery required")
+}
+
+func TestSaga_DLQHandler_PastPivotSinkFailure_DoesNotBlockWorkflow(t *testing.T) {
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+
+	env.MockActivity(forwardStepActivity).Return(nil)
+	env.MockActivity(dlqSinkActivity).ReturnError(temporal.NewNonRetryableApplicationError("sink down", "SinkDown", nil))
+
+	env.ExecuteWorkflow(sagaPastPivotDLQWorkflow)
+
+	env.AssertWorkflowFailed(t, "post-pivot step failed")
+	env.AssertActivityNotCalled(t, compensationOKActivity)
+}
+
+// sagaCancelledDLQWorkflow: compensation fails permanently while the workflow
+// is being cancelled → the DLQ sink must still run (disconnected context).
+func sagaCancelledDLQWorkflow(ctx goworkflow.Context) error {
+	ctx = goworkflow.WithActivityOptions(ctx, goworkflow.ActivityOptions{
+		StartToCloseTimeout: 5 * time.Second,
+	})
+	saga := workflow.NewSaga(ctx, workflow.WithDLQHandler(workflow.NewActivityDLQHandler(dlqSinkActivity)))
+	defer saga.Compensate()
+
+	if err := goworkflow.ExecuteActivity(ctx, forwardStepActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	saga.AddCompensation(compensationFailActivity)
+
+	return goworkflow.Sleep(ctx, time.Hour) // cancelled here
+}
+
+func TestSaga_DLQHandler_CalledWhenWorkflowCancelled(t *testing.T) {
+	var captured workflow.CompensationFailureEvent
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+
+	env.MockActivity(forwardStepActivity).Return(nil)
+	env.MockActivity(compensationFailActivity).
+		ReturnError(temporal.NewNonRetryableApplicationError("release rejected", "ReleaseRejected", nil))
+	env.MockActivity(dlqSinkActivity).RunFn(func(_ context.Context, evt workflow.CompensationFailureEvent) error {
+		captured = evt
+		return nil
+	})
+	env.RegisterDelayedCallback(env.Env().CancelWorkflow, time.Minute)
+
+	env.ExecuteWorkflow(sagaCancelledDLQWorkflow)
+
+	env.AssertWorkflowFailed(t, "canceled")
+	require.Equal(t, 1, env.ActivityCallCount(compensationFailActivity), "compensation must run despite cancellation")
+	require.Equal(t, 1, env.ActivityCallCount(dlqSinkActivity), "DLQ sink must run despite cancellation")
+	assert.False(t, captured.PastPivot)
+	assert.Contains(t, captured.ErrorMessage, "release rejected")
 }

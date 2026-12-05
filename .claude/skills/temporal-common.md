@@ -126,8 +126,8 @@ func XxxActivity(ctx context.Context, input XxxInput) (XxxResult, error) {
     // 2. Heartbeat nếu operation > 10s
     activity.RecordHeartbeat(ctx, "starting operation")
 
-    // 3. Check idempotency store trước khi execute
-    // (dùng temporalcommon.IdempotencyStore nếu injected)
+    // 3. Bọc side effect bằng ExecuteIdempotent(ctx, store, iKey, &result, fn)
+    // (retry nhận lại kết quả đã ghi, chặn hai lần thử chạy đồng thời)
 
     // 4. Classify errors đúng type khi return
     // → business error: NewBusinessError
@@ -155,7 +155,7 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
     // 4. AddCompensation ngay sau mỗi step thành công
     saga.AddCompensation(RollbackXxx, result.ID)
 
-    // 5. SetPivot() đúng vị trí — sau đây không compensate
+    // 5. SetPivot() ngay SAU khi bước pivot thành công — lỗi sau đó không rollback các bước trước pivot
     saga.SetPivot()
 
     // 6. Complete() khi thành công
@@ -258,10 +258,10 @@ workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 // ❌ Không dùng time.Now() trong workflow
 if time.Now().After(deadline) { // non-deterministic
 
-// ❌ Không return error sau pivot mà không có xử lý
+// ❌ Không gọi SetPivot() TRƯỚC bước pivot
 saga.SetPivot()
-err = workflow.ExecuteActivity(...).Get(ctx, nil)
-return err // ✅ OK — nhưng phải comment rõ "no compensation past pivot"
+err = workflow.ExecuteActivity(ctx, CommitActivity, in).Get(ctx, nil) // lỗi ở đây sẽ KHÔNG rollback
+// ✅ Gọi bước pivot trước, SetPivot() sau khi nó thành công
 
 // ❌ Không viết compensation step có thể fail permanently
 func ReleaseActivity(ctx context.Context, reservationID string) error {
@@ -312,6 +312,6 @@ approval, err := temporalcommon.WaitForApproval(ctx, temporalcommon.ApprovalRequ
 
 // Idempotency key
 info := activity.GetInfo(ctx)
-key := temporalcommon.IdempotencyKey(info)          // per workflow+activity
-key := temporalcommon.IdempotencyKeyNoRetry(info)   // same across retries
+key := temporalcommon.IdempotencyKey(info)          // ổn định qua retry, duy nhất theo run
+err := temporalcommon.ExecuteIdempotent(ctx, store, key, &result, fn) // chạy tối đa 1 lần
 ```

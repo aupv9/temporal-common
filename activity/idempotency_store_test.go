@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/yourorg/temporal-common/activity"
 )
@@ -166,32 +167,43 @@ func TestExecuteIdempotent_NilResult(t *testing.T) {
 	assert.Equal(t, 1, callCount, "nil-result activity must also be deduplicated")
 }
 
-func TestExecuteIdempotent_StoreReadFailure_ExecutesFn(t *testing.T) {
-	// If the store is unavailable, fall through and execute the fn.
-	// This is "fail open" — prefer executing over blocking all activities.
+func TestExecuteIdempotent_StoreReadFailure_FailsClosedAndRetryable(t *testing.T) {
+	// Executing without the store could duplicate the side effect, so a broken
+	// store must stop execution with a RETRYABLE error (Temporal retries later).
 	ctx := context.Background()
-	var result string
 	callCount := 0
 
-	err := activity.ExecuteIdempotent(ctx, &brokenStore{}, "k", &result, func() error {
+	err := activity.ExecuteIdempotent(ctx, &brokenStore{}, "k", nil, func() error {
 		callCount++
-		result = "ok"
 		return nil
 	})
 
-	require.NoError(t, err)
-	assert.Equal(t, 1, callCount, "broken store must not block activity execution")
+	require.Error(t, err)
+	assert.Equal(t, 0, callCount, "fn must not run when the store cannot be checked")
+	var appErr *temporal.ApplicationError
+	require.True(t, errors.As(err, &appErr))
+	assert.Equal(t, activity.ErrTypeIdempotencyUnavailable, appErr.Type())
+	assert.False(t, appErr.NonRetryable(), "store outage must be retryable")
 }
 
-// brokenStore always returns an error on Check.
+// brokenStore fails every operation, like an unreachable Redis.
 type brokenStore struct{}
 
+var errConnRefused = errors.New("redis: connection refused")
+
 func (b *brokenStore) Check(_ context.Context, _ string) ([]byte, bool, error) {
-	return nil, false, errors.New("redis: connection refused")
+	return nil, false, errConnRefused
 }
 func (b *brokenStore) Record(_ context.Context, _ string, _ []byte, _ time.Duration) error {
-	return errors.New("redis: connection refused")
+	return errConnRefused
 }
+func (b *brokenStore) Acquire(_ context.Context, _, _ string, _ time.Duration) (bool, error) {
+	return false, errConnRefused
+}
+func (b *brokenStore) Extend(_ context.Context, _, _ string, _ time.Duration) (bool, error) {
+	return false, errConnRefused
+}
+func (b *brokenStore) Release(_ context.Context, _, _ string) error { return errConnRefused }
 
 func TestExecuteIdempotentWithTTL_CustomTTL(t *testing.T) {
 	store := activity.NewInMemoryIdempotencyStore()

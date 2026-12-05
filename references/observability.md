@@ -6,13 +6,20 @@ Enable via `Config.Metrics.Enabled = true`. Metrics are registered on a private 
 
 | Metric | Type | Description |
 |---|---|---|
-| `temporal_workflow_started_total` | Counter | Workflows started |
-| `temporal_workflow_completed_total` | Counter | Workflows completed successfully |
-| `temporal_workflow_failed_total` | Counter | Workflows that terminated with error |
-| `temporal_activity_started_total` | Counter | Activity task starts |
-| `temporal_activity_completed_total` | Counter | Activity completions |
-| `temporal_activity_failed_total` | Counter | Activity failures (before retry exhaustion) |
-| `temporal_activity_execution_latency_seconds` | Histogram | Activity execution duration |
+| `temporal_workflow_completed` | Counter | Workflows completed successfully |
+| `temporal_workflow_failed` | Counter | Workflows that failed |
+| `temporal_workflow_canceled` | Counter | Workflows cancelled |
+| `temporal_workflow_endtoend_latency` | Histogram | Workflow duration, start to close |
+| `temporal_workflow_task_schedule_to_start_latency` | Histogram | Workflow task queueing delay — worker saturation |
+| `temporal_workflow_task_execution_failed` | Counter | Workflow task failures (panics, non-determinism) |
+| `temporal_activity_execution_latency` | Histogram | Activity execution duration |
+| `temporal_activity_execution_failed` | Counter | Activity attempt failures |
+| `temporal_activity_schedule_to_start_latency` | Histogram | Activity queueing delay — worker saturation |
+| `temporal_worker_task_slots_available` | Gauge | Free task slots per worker |
+| `temporal_request` | Counter | Client → server RPCs |
+| `temporal_common_metric_registration_errors_total` | Counter | Metrics this library could not register — alert if > 0 |
+
+Names are exactly those the Temporal SDK emits, with its tags as labels (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histograms are in seconds. Scrapers using the OpenMetrics format see counters with a `_total` suffix. Worker metrics come from a real worker; the SDK test environment does not emit them.
 
 ## Tracing (OpenTelemetry)
 

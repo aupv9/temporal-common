@@ -124,13 +124,17 @@ func ProcessRequestWorkflow(ctx workflow.Context, input RequestInput) error {
 }
 ```
 
-**Pivot point** — marks where full rollback is no longer possible (e.g., after an irreversible side effect has been committed in an external system, such as data sent to a third party):
+**Pivot point** — the saga's irreversible step (e.g. data sent to a third party). Call `SetPivot()` right **after** the pivot step succeeds:
 
 ```go
-saga.AddCompensation(ReleaseActivity, id) // before pivot — safe rollback
-saga.SetPivot()                           // side effect committed externally — cannot be undone
-// steps after pivot are still compensated, but failures emit CompensationError
+saga.AddCompensation(ReleaseActivity, id)             // before pivot — undone if the pivot fails
+if err := commit(ctx); err != nil { return err }      // pivot failed → full rollback
+saga.SetPivot()                                       // pivot committed — the saga can only move forward
+// A later failure does NOT roll back pre-pivot steps: only compensations added after
+// the pivot run, and the DLQ handler gets a PastPivot event for forward recovery.
 ```
+
+Compensation runs on a disconnected context, so it also runs when the workflow is **cancelled**. Termination and workflow timeouts skip all workflow code — cancel a saga, never terminate it.
 
 ### 3. Error Taxonomy
 
@@ -149,18 +153,26 @@ temporalcommon.NewCompensationError("release API rejected", sagaID, "ReleaseRese
 ### 4. Idempotency Keys
 
 ```go
-func SubmitActivity(ctx context.Context, input SubmitInput) error {
-    info := activity.GetInfo(ctx)
+func SubmitActivity(ctx context.Context, input SubmitInput) (SubmitResult, error) {
+    // Stable across retries, unique per workflow run → "workflow-123/<runID>/5"
+    key := temporalcommon.IdempotencyKey(activity.GetInfo(ctx))
 
-    // Per-attempt key — different key each retry (use when downstream is NOT idempotent)
-    key := temporalcommon.IdempotencyKey(info)
-    // → "workflow-123/submit-act/2"
-
-    // Stable key — same across retries (use when downstream IS idempotent, e.g. an API that accepts an Idempotency-Key header)
-    key = temporalcommon.IdempotencyKeyNoRetry(info)
-    // → "workflow-123/submit-act"
+    var result SubmitResult
+    err := temporalcommon.ExecuteIdempotent(ctx, store, key, &result, func() error {
+        r, err := externalAPI.Submit(input, key) // pass the key downstream too, if supported
+        result = r
+        return err
+    })
+    return result, err
 }
 ```
+
+`ExecuteIdempotent` guarantees the body runs at most once per key:
+- a retry after a lost completion gets the recorded result instead of executing again;
+- the key is claimed with a lease (renewed while running), so concurrent attempts never both execute — a crashed worker's claim expires after `DefaultLease` (30s);
+- if the store is unavailable it fails **closed** with a retryable `IdempotencyStoreUnavailable` error.
+
+Production store: `temporalcommon.NewRedisIdempotencyStore(rdb, "my-service")` with any go-redis v9 client (single node, Sentinel, Cluster). `IdempotencyKeyNoRetry` is a deprecated alias of `IdempotencyKey`.
 
 ### 5. Workflow Versioning
 
@@ -254,6 +266,25 @@ engine, _ := temporalcommon.New(temporalcommon.Config{
 
 Structured logging via `go.uber.org/zap` is wired automatically.
 
+### Metrics exported
+
+| Metric | Type | Description |
+|---|---|---|
+| `temporal_workflow_completed` | Counter | Workflows completed successfully |
+| `temporal_workflow_failed` | Counter | Workflows that failed |
+| `temporal_workflow_canceled` | Counter | Workflows cancelled |
+| `temporal_workflow_endtoend_latency` | Histogram | Workflow duration, start to close |
+| `temporal_workflow_task_schedule_to_start_latency` | Histogram | Workflow task queueing delay — worker saturation |
+| `temporal_workflow_task_execution_failed` | Counter | Workflow task failures (panics, non-determinism) |
+| `temporal_activity_execution_latency` | Histogram | Activity execution duration |
+| `temporal_activity_execution_failed` | Counter | Activity attempt failures |
+| `temporal_activity_schedule_to_start_latency` | Histogram | Activity queueing delay — worker saturation |
+| `temporal_worker_task_slots_available` | Gauge | Free task slots per worker |
+| `temporal_request` | Counter | Client → server RPCs |
+| `temporal_common_metric_registration_errors_total` | Counter | Metrics this library could not register — alert if > 0 |
+
+Names are exactly those the Temporal SDK emits, with its tags as labels (`namespace`, `task_queue`, `workflow_type`, `activity_type`, …). Histograms are in seconds. Scrapers using the OpenMetrics format see counters with a `_total` suffix. Worker metrics come from a real worker; the SDK test environment does not emit them.
+
 ---
 
 ## Repository Structure
@@ -263,7 +294,7 @@ temporal-common/
 ├── temporalcommon.go         # Root facade — single import for consuming projects
 ├── activity/
 │   ├── errors.go             # Error taxonomy (Retryable, Business, Compensation)
-│   ├── idempotency.go        # IdempotencyKey, IdempotencyKeyNoRetry
+│   ├── idempotency.go        # IdempotencyKey (stable per run)
 │   └── options.go            # Retry presets (ExternalAPI, Notification, InternalService, LongRunning)
 ├── client/
 │   ├── config.go             # Config struct with safe defaults

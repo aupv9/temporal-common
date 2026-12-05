@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/yourorg/temporal-common/activity"
@@ -32,7 +33,9 @@ type compensation struct {
 //	if err != nil { return err }
 //	saga.AddCompensation(RollbackStep, result.ID)
 //
-//	saga.SetPivot() // marks point of no return
+//	pivotResult, err := executeIrreversibleStep(ctx)
+//	if err != nil { return err } // pivot not committed → full rollback
+//	saga.SetPivot() // pivot committed → from here on, recover forward
 //
 //	saga.Complete() // prevents Compensate from rolling back on success
 type Saga struct {
@@ -75,10 +78,19 @@ func (s *Saga) AddCompensation(activityFn interface{}, args ...interface{}) {
 	})
 }
 
-// SetPivot marks the current position as the point of no return.
-// Steps added before this point are rolled back normally.
-// Steps after this point are still rolled back (LIFO), but a failure
-// emits a CompensationError and requires human intervention.
+// SetPivot records that the saga's pivot — the irreversible step — has
+// committed. Call it immediately AFTER the pivot step succeeds, never before:
+// if the pivot step itself fails, the saga must still roll back fully.
+//
+// Once the pivot is set, the saga can no longer be undone, only completed:
+//   - compensations registered BEFORE the pivot are NOT executed (rolling them
+//     back after an irreversible commit would leave the system inconsistent);
+//   - compensations registered AFTER the pivot still run in LIFO order;
+//   - the DLQ handler (if any) receives a CompensationFailureEvent with
+//     PastPivot=true so an operator can drive forward recovery.
+//
+// Steps after the pivot should be retriable until they succeed (e.g. unlimited
+// retries); a permanent failure there needs human intervention.
 func (s *Saga) SetPivot() {
 	s.pivotIdx = len(s.compensations)
 }
@@ -90,30 +102,47 @@ func (s *Saga) Complete() {
 	s.completed = true
 }
 
-// Compensate executes all registered compensations in LIFO order.
+// Compensate executes the registered compensations in LIFO order.
 // It is a no-op if Complete() was called (success path).
 //
-// Compensation activities run with unlimited retries. If a compensation
-// activity fails permanently (context cancelled / workflow terminated),
-// a CompensationError is logged but remaining steps still execute to
-// maximise cleanup.
+// Compensation runs on a disconnected context, so it still executes when the
+// workflow is cancelled. (Termination and workflow timeouts kill the workflow
+// without running any code — do not use them to stop a saga; cancel it.)
+//
+// If the pivot was set, only compensations registered after it run; see
+// SetPivot. Compensation activities retry with backoff and no attempt limit.
+// A compensation that fails permanently (it returned a non-retryable error,
+// or was cancelled) is logged as a CompensationError and reported to the DLQ
+// handler; the remaining steps still execute to maximise cleanup.
 func (s *Saga) Compensate() {
 	if s.completed {
 		return
 	}
-	if len(s.compensations) == 0 {
+	pastPivot := s.pivotIdx >= 0
+	if len(s.compensations) == 0 && !pastPivot {
 		return
 	}
 
-	compensationCtx := workflow.WithActivityOptions(s.ctx, compensationActivityOptions)
+	// The workflow context may already be cancelled (that is often WHY we are
+	// compensating). Activities scheduled on a cancelled context fail
+	// immediately, so cleanup must run on a disconnected context.
+	ctx, _ := workflow.NewDisconnectedContext(s.ctx)
+	compensationCtx := workflow.WithActivityOptions(ctx, compensationActivityOptions)
+
+	first := 0
+	if pastPivot {
+		first = s.pivotIdx
+		s.reportPastPivot(ctx)
+	}
 
 	s.logger.Info("saga: starting compensation",
 		"sagaID", s.id,
-		"steps", len(s.compensations),
+		"steps", len(s.compensations)-first,
+		"pastPivot", pastPivot,
 	)
 
-	// LIFO: iterate from last to first.
-	for i := len(s.compensations) - 1; i >= 0; i-- {
+	// LIFO: iterate from last to first, stopping at the pivot if one is set.
+	for i := len(s.compensations) - 1; i >= first; i-- {
 		c := s.compensations[i]
 		s.logger.Info("saga: compensating step",
 			"sagaID", s.id,
@@ -143,7 +172,7 @@ func (s *Saga) Compensate() {
 					StepName:     c.stepName,
 					StepIndex:    i,
 					ErrorMessage: err.Error(),
-					OccurredAt:   workflow.Now(s.ctx),
+					OccurredAt:   workflow.Now(ctx),
 				}
 				func() {
 					defer func() {
@@ -155,7 +184,7 @@ func (s *Saga) Compensate() {
 							)
 						}
 					}()
-					s.dlqHandler.OnCompensationFailed(s.ctx, event)
+					s.dlqHandler.OnCompensationFailed(ctx, event)
 				}()
 			}
 			// Do NOT return — continue compensating remaining steps.
@@ -165,9 +194,53 @@ func (s *Saga) Compensate() {
 	s.logger.Info("saga: compensation complete", "sagaID", s.id)
 }
 
-// compensationActivityOptions gives unlimited retries to compensation activities.
-// Compensation must eventually succeed — it can never be non-retryable.
-// The only way Get returns an error is workflow termination (context cancelled).
+// reportPastPivot logs and reports (via the DLQ handler) that the saga failed
+// after its pivot, so the pre-pivot steps were intentionally not compensated
+// and the saga needs forward recovery. Reported before any post-pivot
+// compensation runs so operators are alerted without delay.
+func (s *Saga) reportPastPivot(ctx workflow.Context) {
+	skipped := make([]string, 0, s.pivotIdx)
+	for i := s.pivotIdx - 1; i >= 0; i-- {
+		skipped = append(skipped, s.compensations[i].stepName)
+	}
+	msg := fmt.Sprintf("saga failed after its pivot; %d pre-pivot step(s) not compensated — forward recovery required", len(skipped))
+	if len(skipped) > 0 {
+		msg += ": " + strings.Join(skipped, ", ")
+	}
+	s.logger.Error("saga: failed after pivot — human intervention required",
+		"sagaID", s.id,
+		"skippedSteps", skipped,
+	)
+	if s.dlqHandler == nil {
+		return
+	}
+	event := CompensationFailureEvent{
+		SagaID:       s.id,
+		RunID:        s.runID,
+		StepName:     pivotStepName,
+		StepIndex:    s.pivotIdx,
+		ErrorMessage: msg,
+		OccurredAt:   workflow.Now(ctx),
+		PastPivot:    true,
+		SkippedSteps: skipped,
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			s.logger.Error("saga: DLQ handler panicked", "sagaID", s.id, "step", pivotStepName, "panic", r)
+		}
+	}()
+	s.dlqHandler.OnCompensationFailed(ctx, event)
+}
+
+// pivotStepName is the StepName of the CompensationFailureEvent emitted when
+// a saga fails after its pivot.
+const pivotStepName = "saga-pivot"
+
+// compensationActivityOptions gives compensation activities retries with no
+// attempt limit: transient failures are retried until they succeed.
+// A compensation activity that returns a non-retryable error (for example
+// NewBusinessError) still fails immediately — that is how it signals a
+// permanent failure, which Compensate routes to the DLQ handler.
 var compensationActivityOptions = workflow.ActivityOptions{
 	StartToCloseTimeout: 1 * time.Hour,
 	HeartbeatTimeout:    60 * time.Second,
@@ -176,7 +249,7 @@ var compensationActivityOptions = workflow.ActivityOptions{
 		BackoffCoefficient:     2.0,
 		MaximumInterval:        5 * time.Minute,
 		MaximumAttempts:        0,    // unlimited
-		NonRetryableErrorTypes: nil,  // nothing is non-retryable during compensation
+		NonRetryableErrorTypes: nil,  // no extra types; errors flagged non-retryable still stop retries
 	},
 }
 

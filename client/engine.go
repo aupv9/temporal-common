@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -27,6 +28,7 @@ type Engine struct {
 	logger          *zap.Logger
 	metricsRegistry *prometheus.Registry // non-nil when Metrics.Enabled = true
 	slaEntries      []slaEntry            // registered SLA configs, populated by RegisterWorkflowWithSLA
+	shutdownOnce    sync.Once             // guards Shutdown so Start + an explicit Shutdown don't double-stop
 }
 
 // New creates an Engine from the given Config, wiring in observability
@@ -97,12 +99,7 @@ func New(cfg Config) (*Engine, error) {
 	}
 
 	// Create worker
-	workerOpts := worker.Options{
-		MaxConcurrentActivityTaskPollers:   cfg.Worker.MaxConcurrentActivityTaskPollers,
-		MaxConcurrentWorkflowTaskPollers:   cfg.Worker.MaxConcurrentWorkflowTaskPollers,
-		MaxConcurrentActivityExecutionSize: cfg.Worker.MaxConcurrentActivityExecutionSize,
-	}
-	w := worker.New(c, cfg.TaskQueue, workerOpts)
+	w := worker.New(c, cfg.TaskQueue, buildWorkerOptions(cfg))
 
 	return &Engine{
 		client:          c,
@@ -112,6 +109,18 @@ func New(cfg Config) (*Engine, error) {
 		logger:          logger,
 		metricsRegistry: metricsRegistry,
 	}, nil
+}
+
+// buildWorkerOptions maps Config (after applyDefaults) to Temporal worker options.
+// WorkerStopTimeout comes from ShutdownTimeout so in-flight activities get the
+// configured drain window instead of the SDK default of 0 (cancel immediately).
+func buildWorkerOptions(cfg Config) worker.Options {
+	return worker.Options{
+		MaxConcurrentActivityTaskPollers:   cfg.Worker.MaxConcurrentActivityTaskPollers,
+		MaxConcurrentWorkflowTaskPollers:   cfg.Worker.MaxConcurrentWorkflowTaskPollers,
+		MaxConcurrentActivityExecutionSize: cfg.Worker.MaxConcurrentActivityExecutionSize,
+		WorkerStopTimeout:                  cfg.ShutdownTimeout,
+	}
 }
 
 // RegisterWorkflow registers a workflow function with the Temporal worker.

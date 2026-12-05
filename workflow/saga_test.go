@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	tctest "github.com/yourorg/temporal-common/testing"
 	"github.com/yourorg/temporal-common/workflow"
+	"go.temporal.io/sdk/temporal"
 	goworkflow "go.temporal.io/sdk/workflow"
 )
 
@@ -102,7 +103,8 @@ func sagaTwoStepCompensateWorkflow(ctx goworkflow.Context) error {
 	return nil
 }
 
-// sagaPivotWorkflow: pivot set after stepB. If stepC fails, rollbackB and rollbackA still run.
+// sagaPivotWorkflow: stepB is the pivot; SetPivot after it commits. stepC fails
+// post-pivot → the saga must NOT roll back A or B (forward recovery instead).
 func sagaPivotWorkflow(ctx goworkflow.Context) error {
 	s := workflow.NewSaga(ctx)
 	defer s.Compensate()
@@ -189,7 +191,7 @@ func TestSaga_LIFO_CompensationOrder(t *testing.T) {
 	assert.Equal(t, 2, env.ActivityCallCount(rollbackAActivity)+env.ActivityCallCount(rollbackBActivity))
 }
 
-func TestSaga_PivotPoint_CompensatesAroundPivot(t *testing.T) {
+func TestSaga_FailAfterPivot_DoesNotCompensatePrePivotSteps(t *testing.T) {
 	env := tctest.NewTestEnvironment(t)
 	defer env.Cleanup()
 	env.TrackCompensations()
@@ -197,17 +199,112 @@ func TestSaga_PivotPoint_CompensatesAroundPivot(t *testing.T) {
 	env.MockActivity(stepAActivity).Return("result-a", nil)
 	env.MockActivity(stepBActivity).Return("result-b", nil)
 	env.MockActivity(stepCActivity).ReturnError(errors.New("step C failed post-pivot"))
-	env.MockActivity(rollbackBActivity).Return(nil)
+
+	env.ExecuteWorkflow(sagaPivotWorkflow)
+
+	env.AssertWorkflowFailed(t, "step C failed post-pivot")
+	// The pivot committed: rolling back A or B now would leave the system
+	// inconsistent, so neither compensation may run.
+	env.AssertActivityNotCalled(t, rollbackAActivity)
+	env.AssertActivityNotCalled(t, rollbackBActivity)
+	env.AssertActivityNotCalled(t, rollbackCActivity)
+}
+
+// sagaPostPivotCompensationWorkflow: A (compensatable) → B (pivot) → SetPivot →
+// C succeeds and registers rollbackC → D fails. Only rollbackC may run.
+func sagaPostPivotCompensationWorkflow(ctx goworkflow.Context) error {
+	s := workflow.NewSaga(ctx)
+	defer s.Compensate()
+	ctx = goworkflow.WithActivityOptions(ctx, activityOptions)
+
+	if err := goworkflow.ExecuteActivity(ctx, stepAActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	s.AddCompensation(rollbackAActivity, "result-a")
+
+	if err := goworkflow.ExecuteActivity(ctx, stepBActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	s.SetPivot()
+
+	if err := goworkflow.ExecuteActivity(ctx, stepCActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	s.AddCompensation(rollbackCActivity, "result-c")
+
+	return errors.New("step D failed post-pivot")
+}
+
+func TestSaga_FailAfterPivot_CompensatesOnlyPostPivotSteps(t *testing.T) {
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+	env.TrackCompensations()
+
+	env.MockActivity(stepAActivity).Return("result-a", nil)
+	env.MockActivity(stepBActivity).Return("result-b", nil)
+	env.MockActivity(stepCActivity).Return("result-c", nil)
+	env.MockActivity(rollbackCActivity).Return(nil)
+
+	env.ExecuteWorkflow(sagaPostPivotCompensationWorkflow)
+
+	env.AssertWorkflowFailed(t, "step D failed post-pivot")
+	env.AssertActivityCalled(t, rollbackCActivity)
+	env.AssertActivityNotCalled(t, rollbackAActivity)
+}
+
+func TestSaga_PivotStepFails_CompensatesFully(t *testing.T) {
+	// sagaPivotWorkflow with the pivot step (B) failing: SetPivot was never
+	// reached, so the saga must roll back everything registered so far.
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+	env.TrackCompensations()
+
+	env.MockActivity(stepAActivity).Return("result-a", nil)
+	env.MockActivity(stepBActivity).ReturnError(temporal.NewNonRetryableApplicationError("pivot rejected", "PivotRejected", nil))
 	env.MockActivity(rollbackAActivity).Return(nil)
 
 	env.ExecuteWorkflow(sagaPivotWorkflow)
 
-	// Workflow should fail — compensation runs for steps before pivot (B and A).
-	env.AssertWorkflowFailed(t, "")
+	env.AssertWorkflowFailed(t, "pivot rejected")
 	env.AssertActivityCalled(t, rollbackAActivity)
-	env.AssertActivityCalled(t, rollbackBActivity)
-	// rollbackC was never registered (stepC failed before AddCompensation)
-	env.AssertActivityNotCalled(t, rollbackCActivity)
+	env.AssertActivityNotCalled(t, rollbackBActivity)
+}
+
+// sagaCancellableWorkflow: A and B succeed, then the workflow waits and is
+// cancelled while waiting.
+func sagaCancellableWorkflow(ctx goworkflow.Context) error {
+	s := workflow.NewSaga(ctx)
+	defer s.Compensate()
+	ctx = goworkflow.WithActivityOptions(ctx, activityOptions)
+
+	if err := goworkflow.ExecuteActivity(ctx, stepAActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	s.AddCompensation(rollbackAActivity, "result-a")
+
+	if err := goworkflow.ExecuteActivity(ctx, stepBActivity).Get(ctx, nil); err != nil {
+		return err
+	}
+	s.AddCompensation(rollbackBActivity, "result-b")
+
+	return goworkflow.Sleep(ctx, time.Hour) // cancelled here
+}
+
+func TestSaga_WorkflowCancelled_StillCompensatesLIFO(t *testing.T) {
+	env := tctest.NewTestEnvironment(t)
+	defer env.Cleanup()
+	env.TrackCompensations()
+
+	env.MockActivity(stepAActivity).Return("result-a", nil)
+	env.MockActivity(stepBActivity).Return("result-b", nil)
+	env.MockActivity(rollbackBActivity).Return(nil)
+	env.MockActivity(rollbackAActivity).Return(nil)
+	env.RegisterDelayedCallback(env.Env().CancelWorkflow, time.Minute)
+
+	env.ExecuteWorkflow(sagaCancellableWorkflow)
+
+	env.AssertWorkflowFailed(t, "canceled")
+	env.AssertCompensationOrder(t, rollbackBActivity, rollbackAActivity)
 }
 
 func TestSaga_NoSteps_CompensateIsNoop(t *testing.T) {

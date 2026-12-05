@@ -11,7 +11,7 @@ saga := temporalcommon.NewSaga(ctx)
 defer saga.Compensate()               // rolls back all steps if not completed
 
 saga.AddCompensation(Rollback, args)  // register after each successful step
-saga.SetPivot()                       // mark point of no return
+saga.SetPivot()                       // call right AFTER the irreversible step succeeds
 saga.Complete()                       // prevent rollback on success path
 ```
 
@@ -20,19 +20,33 @@ saga.Complete()                       // prevent rollback on success path
 Compensations execute in reverse registration order:
 
 ```
-Forward:      A → B → C (pivot) → D → E
-Compensation: E → D → C → B → A
+Forward:                 A → B → C
+Compensation on failure: C → B → A
 ```
+
+Compensation runs on a **disconnected context**, so it also runs when the workflow is cancelled. Termination and workflow execution/run timeouts kill the workflow without running any code — stop a saga by cancelling it, never by terminating it, and avoid short workflow timeouts on saga workflows.
 
 ## Pivot Point
 
-`SetPivot()` marks the boundary after which full rollback is impossible (e.g., after an irreversible side effect has been committed in an external system, such as data sent to a third party). Steps after the pivot are still compensated LIFO, but a permanent failure there emits `CompensationError` (human intervention required) rather than retrying forever.
+The pivot is the saga's irreversible step (e.g. data sent to a third party). Call `SetPivot()` immediately **after** the pivot step succeeds — never before it, or a failing pivot would skip the rollback it needs.
+
+```
+A → B → P (pivot) → SetPivot() → D → E
+
+Fails in A, B or P  → compensate LIFO: B → A            (full rollback)
+Fails in D or E     → A, B are NOT compensated           (forward recovery)
+                      compensations added after the pivot still run (LIFO)
+                      DLQ handler gets CompensationFailureEvent{PastPivot: true, SkippedSteps: [...]}
+```
 
 ```go
-saga.AddCompensation(ReleaseActivity, id)       // before pivot — safe to undo
-saga.SetPivot()                                 // side effect committed externally
-saga.AddCompensation(RevertCommitActivity, id)  // after pivot — attempted, but may fail
+saga.AddCompensation(ReleaseActivity, id)             // before pivot — undone if the pivot fails
+if err := commit(ctx); err != nil { return err }      // pivot failed → full rollback
+saga.SetPivot()                                       // pivot committed — can only move forward
+saga.AddCompensation(CleanupActivity, id)             // after pivot — still runs on a later failure
 ```
+
+Rolling back pre-pivot steps after the pivot committed would leave the system inconsistent (e.g. releasing a reservation after the money already left). Steps after the pivot should be retriable until they succeed; if one fails permanently, an operator completes the saga using the `PastPivot` event.
 
 ## Compensation Activity Contract
 
