@@ -33,6 +33,12 @@ if [[ -z "$base" ]]; then
 	exit 0
 fi
 
+if [[ -n "$(git status --porcelain)" ]]; then
+	git status --short
+	echo "::error::gorelease needs a clean working tree (untracked files count): commit, stash or move the files above"
+	exit 1
+fi
+
 echo "api-check: comparing with $base"
 status=0
 report=$(go run "golang.org/x/exp/cmd/gorelease@${GORELEASE_VERSION}" -base="$base" 2>&1) || status=$?
