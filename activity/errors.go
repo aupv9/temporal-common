@@ -18,7 +18,7 @@ const (
 // Temporal will retry this error according to the activity's retry policy.
 // Use for transient infrastructure failures (network timeout, temporary unavailability).
 func NewRetryableError(msg string, cause error) error {
-	return temporal.NewApplicationError(msg, retryableErrorType, cause)
+	return temporal.NewApplicationErrorWithCause(msg, retryableErrorType, cause)
 }
 
 // NewBusinessError creates a non-retryable application error for business rule violations.

@@ -22,6 +22,20 @@ func TestNewRetryableError(t *testing.T) {
 	assert.False(t, appErr.NonRetryable(), "retryable error must not be non-retryable")
 	assert.Equal(t, "RetryableError", appErr.Type())
 	assert.Contains(t, err.Error(), "service unavailable")
+	assert.ErrorIs(t, err, cause, "the cause is wrapped, not stored as a detail")
+	assert.False(t, appErr.HasDetails())
+}
+
+// The cause crosses the Temporal failure boundary, so it shows in the Web UI
+// and in the workflow's ActivityError.
+func TestNewRetryableError_CauseIsPartOfTheFailure(t *testing.T) {
+	err := activity.NewRetryableError("service unavailable", errors.New("connection timeout"))
+
+	failure := temporal.GetDefaultFailureConverter().ErrorToFailure(err)
+
+	assert.Equal(t, "service unavailable", failure.GetMessage())
+	assert.Equal(t, "connection timeout", failure.GetCause().GetMessage())
+	assert.Nil(t, failure.GetApplicationFailureInfo().GetDetails())
 }
 
 func TestNewRetryableError_NilCause(t *testing.T) {

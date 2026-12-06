@@ -146,7 +146,7 @@ func executeIdempotent(
 	// 2. Claim the key, waiting while another attempt holds it.
 	owner, err := newOwnerToken()
 	if err != nil {
-		return temporal.NewApplicationError("idempotency: cannot generate owner token", ErrTypeIdempotencyUnavailable, err)
+		return temporal.NewApplicationErrorWithCause("idempotency: cannot generate owner token", ErrTypeIdempotencyUnavailable, err)
 	}
 	if hit, err := claim(ctx, store, key, owner, lease, resultPtr); hit || err != nil {
 		return err
@@ -190,7 +190,7 @@ func executeIdempotent(
 func loadRecorded(ctx context.Context, store IdempotencyStore, key string, resultPtr interface{}) (bool, error) {
 	data, found, err := store.Check(ctx, key)
 	if err != nil {
-		return false, temporal.NewApplicationError(
+		return false, temporal.NewApplicationErrorWithCause(
 			fmt.Sprintf("idempotency: store check failed for key %q", key), ErrTypeIdempotencyUnavailable, err)
 	}
 	if !found {
@@ -214,7 +214,7 @@ func claim(ctx context.Context, store IdempotencyStore, key, owner string, lease
 	for {
 		ok, err := store.Acquire(ctx, key, owner, lease)
 		if err != nil {
-			return false, temporal.NewApplicationError(
+			return false, temporal.NewApplicationErrorWithCause(
 				fmt.Sprintf("idempotency: store claim failed for key %q", key), ErrTypeIdempotencyUnavailable, err)
 		}
 		// Re-check after every Acquire: the previous holder may have recorded
@@ -234,7 +234,7 @@ func claim(ctx context.Context, store IdempotencyStore, key, owner string, lease
 		}
 		select {
 		case <-ctx.Done():
-			return false, temporal.NewApplicationError(
+			return false, temporal.NewApplicationErrorWithCause(
 				fmt.Sprintf("idempotency: key %q is still being executed by another attempt", key),
 				ErrTypeIdempotencyInProgress, ctx.Err())
 		case <-time.After(poll):

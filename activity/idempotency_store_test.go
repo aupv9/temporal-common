@@ -184,6 +184,7 @@ func TestExecuteIdempotent_StoreReadFailure_FailsClosedAndRetryable(t *testing.T
 	require.True(t, errors.As(err, &appErr))
 	assert.Equal(t, activity.ErrTypeIdempotencyUnavailable, appErr.Type())
 	assert.False(t, appErr.NonRetryable(), "store outage must be retryable")
+	assert.ErrorIs(t, err, errConnRefused, "the store error is the cause")
 }
 
 // brokenStore fails every operation, like an unreachable Redis.

@@ -31,13 +31,6 @@ func WithExternalAPIOptions(ctx workflow.Context) workflow.Context {
 	})
 }
 
-// WithFinancialAPIOptions is the former name of WithExternalAPIOptions.
-//
-// Deprecated: use WithExternalAPIOptions. The options are identical.
-func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
-	return WithExternalAPIOptions(ctx)
-}
-
 // WithNotificationOptions applies activity options for best-effort notification
 // delivery: email, SMS, push notifications.
 //

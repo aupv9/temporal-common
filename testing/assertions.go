@@ -13,7 +13,7 @@ import (
 )
 
 // AssertActivityCalled asserts that the given activity was executed at least once.
-func (te *TestEnvironment) AssertActivityCalled(t *testing.T, activityFn interface{}) {
+func (te *TestEnvironment) AssertActivityCalled(t testing.TB, activityFn interface{}) {
 	t.Helper()
 	name := activityName(activityFn)
 	for _, executed := range te.executedActivities {
@@ -25,7 +25,7 @@ func (te *TestEnvironment) AssertActivityCalled(t *testing.T, activityFn interfa
 }
 
 // AssertActivityNotCalled asserts that the given activity was never executed.
-func (te *TestEnvironment) AssertActivityNotCalled(t *testing.T, activityFn interface{}) {
+func (te *TestEnvironment) AssertActivityNotCalled(t testing.TB, activityFn interface{}) {
 	t.Helper()
 	name := activityName(activityFn)
 	for _, executed := range te.executedActivities {
@@ -45,7 +45,7 @@ func (te *TestEnvironment) AssertActivityNotCalled(t *testing.T, activityFn inte
 // Example — saga.AddCompensation(A, B, C) → compensations execute C, B, A:
 //
 //	env.AssertCompensationOrder(t, CActivity, BActivity, AActivity)
-func (te *TestEnvironment) AssertCompensationOrder(t *testing.T, activityFns ...interface{}) {
+func (te *TestEnvironment) AssertCompensationOrder(t testing.TB, activityFns ...interface{}) {
 	t.Helper()
 	if len(activityFns) == 0 {
 		return
@@ -91,7 +91,7 @@ func (te *TestEnvironment) TrackCompensations() {
 }
 
 // AssertWorkflowCompleted asserts the workflow finished without error.
-func (te *TestEnvironment) AssertWorkflowCompleted(t *testing.T) {
+func (te *TestEnvironment) AssertWorkflowCompleted(t testing.TB) {
 	t.Helper()
 	if err := te.GetError(); err != nil {
 		t.Errorf("expected workflow to complete successfully, got error: %v", err)
@@ -100,7 +100,7 @@ func (te *TestEnvironment) AssertWorkflowCompleted(t *testing.T) {
 
 // AssertWorkflowFailed asserts the workflow finished with an error whose message
 // contains msgContains (pass "" to assert any failure).
-func (te *TestEnvironment) AssertWorkflowFailed(t *testing.T, msgContains string) {
+func (te *TestEnvironment) AssertWorkflowFailed(t testing.TB, msgContains string) {
 	t.Helper()
 	err := te.GetError()
 	if err == nil {

@@ -11,8 +11,6 @@ All presets are defined in `activity/options.go`. Never define `ActivityOptions`
 | `WithInternalServiceOptions` | 1 min | 30s | — | 10 | 500ms | ×2, max 10s |
 | `WithLongRunningOptions` | 24 hr | 23 hr | 60s | 3 | 10s | ×2, max 5 min |
 
-> `WithFinancialAPIOptions` is a deprecated alias of `WithExternalAPIOptions`, kept only for backward compatibility. Use the new name.
-
 ## Non-Retryable Error Types
 
 Presets are domain-agnostic — they do not hardcode any business error codes. The only default non-retryable type is the library's own:

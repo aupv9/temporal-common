@@ -8,6 +8,43 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
+### Breaking
+
+- Removed the APIs deprecated in v0.1.0, from the facade and from the
+  `client` / `activity` packages. The replacements behave the same and do not
+  change workflow histories:
+  - `Engine.RegisterWorkflowWithSLA`, `SLAConfig`, `SLABreachEvent` (the
+    polling SLA monitor) — register the workflow with `RegisterWorkflow` and
+    call `WatchSLA` inside it.
+  - `WithFinancialAPIOptions` — use `WithExternalAPIOptions`.
+  - `IdempotencyKeyNoRetry` — use `IdempotencyKey`.
+- The `testing` package's `NewTestEnvironment` and `Assert*` helpers take
+  `testing.TB` instead of `*testing.T`. Tests that pass a `*testing.T`
+  compile unchanged; the helpers now also work in benchmarks and fuzz tests.
+
+### Added
+
+- CI compares the exported API with the last release (`make api-check`,
+  gorelease): an incompatible change must be listed under **Breaking**, and
+  the release workflow rejects a version that does not bump the minor version
+  (major from v1.0.0) for one.
+- CI fails when the unit-test coverage of the library packages drops below
+  85% (`make cover`).
+- Examples on pkg.go.dev: the order saga and its compensations, payload
+  encryption and error classification run as tests; the Engine, idempotency,
+  approvals, parallel execution, SLA, continue-as-new, schedules and the
+  codec server are shown in context.
+
+### Fixed
+
+- `NewRetryableError` dropped its cause: the SDK's `NewApplicationError`
+  takes details, not a cause, so the cause was serialized as a detail
+  (usually as `{}`), `errors.Is` / `errors.As` did not find it and the
+  Temporal UI did not show it. It is now the error's cause. The idempotency
+  errors (`IdempotencyStoreUnavailable`, `IdempotencyInProgress`) had the same
+  problem. Causes now reach the workflow and the Web UI; with
+  `Config.Encryption` they are encrypted like the rest of the failure.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

@@ -1,8 +1,10 @@
 GOLANGCI_LINT_VERSION ?= v2.15.0
 GOVULNCHECK_VERSION   ?= v1.10.0
+GORELEASE_VERSION     ?= v0.0.0-20261204235906-32bfc6760be1
 REDIS_ADDR            ?= localhost:6379
+COVERAGE_MIN          ?= 85
 
-.PHONY: all fmt lint test test-integration vuln tidy redis-up redis-down record-histories
+.PHONY: all fmt lint test cover test-integration api-check vuln tidy redis-up redis-down record-histories
 
 all: lint test
 
@@ -18,9 +20,18 @@ lint:
 test:
 	go test -race -count=1 ./...
 
+## cover: tests with coverage of the library packages (examples excluded); fails below COVERAGE_MIN percent
+cover:
+	go test -race -count=1 -coverprofile=coverage.out $$(go list ./... | grep -v /examples/)
+	@go tool cover -func=coverage.out | awk -v min=$(COVERAGE_MIN) '/^total:/ { sub("%", "", $$NF); print "total coverage: " $$NF "% (minimum " min "%)"; exit ($$NF + 0 < min) }'
+
 ## test-integration: tests against a Temporal dev server and Redis (make redis-up first)
 test-integration:
 	REDIS_ADDR=$(REDIS_ADDR) INTEGRATION_REQUIRE_REDIS=1 go test -tags integration -race -count=1 -timeout 10m ./integration/
+
+## api-check: compare the exported API with the last release (commit first); incompatible changes must be listed under Breaking
+api-check:
+	GORELEASE_VERSION=$(GORELEASE_VERSION) VERSION=$(VERSION) BASE=$(BASE) ./scripts/api-check.sh
 
 ## vuln: report known vulnerabilities in reachable code
 vuln:

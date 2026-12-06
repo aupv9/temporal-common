@@ -33,12 +33,6 @@ func (e *Engine) Start(ctx context.Context) error {
 		"hostPort", e.config.HostPort,
 	)
 
-	// SLA monitors must stop on any shutdown trigger, including OS signals that
-	// leave ctx itself uncancelled.
-	monitorCtx, stopMonitors := context.WithCancel(ctx)
-	defer stopMonitors()
-	e.startSLAMonitors(monitorCtx)
-
 	// Listen for context cancellation or OS signals.
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
@@ -51,7 +45,6 @@ func (e *Engine) Start(ctx context.Context) error {
 		e.logger.Info("received signal, shutting down", "signal", sig.String())
 	}
 
-	stopMonitors()
 	// ctx is already done here; tracing flush needs a live context.
 	return e.Shutdown(context.Background())
 }

@@ -27,7 +27,7 @@ import (
 type TestEnvironment struct {
 	suite testsuite.WorkflowTestSuite
 	env   *testsuite.TestWorkflowEnvironment
-	t     *testing.T
+	t     testing.TB
 
 	// executedActivities tracks all activity names in execution order.
 	executedActivities []string
@@ -39,7 +39,7 @@ type TestEnvironment struct {
 // NewTestEnvironment creates a TestEnvironment and initialises the underlying
 // Temporal test workflow environment. An activity-started listener is installed
 // automatically to support AssertActivityCalled and AssertCompensationOrder.
-func NewTestEnvironment(t *testing.T) *TestEnvironment {
+func NewTestEnvironment(t testing.TB) *TestEnvironment {
 	te := &TestEnvironment{t: t}
 	te.env = te.suite.NewTestWorkflowEnvironment()
 

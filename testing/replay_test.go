@@ -29,6 +29,7 @@ type recordingTB struct {
 
 func (r *recordingTB) Helper()                       {}
 func (r *recordingTB) Errorf(string, ...interface{}) { r.failed = true }
+func (r *recordingTB) Error(...interface{})          { r.failed = true }
 func (r *recordingTB) Fatalf(string, ...interface{}) { r.failed = true }
 
 type sliceIterator struct {

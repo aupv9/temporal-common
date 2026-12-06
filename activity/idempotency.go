@@ -27,11 +27,3 @@ func IdempotencyKey(info activity.Info) string {
 		info.ActivityID,
 	)
 }
-
-// IdempotencyKeyNoRetry is the former name of IdempotencyKey.
-//
-// Deprecated: use IdempotencyKey — it is now stable across retries. The old
-// IdempotencyKey varied per attempt and therefore did not prevent duplicates.
-func IdempotencyKeyNoRetry(info activity.Info) string {
-	return IdempotencyKey(info)
-}

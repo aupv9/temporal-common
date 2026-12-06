@@ -100,13 +100,6 @@ func WithExternalAPIOptions(ctx workflow.Context) workflow.Context {
 	return activity.WithExternalAPIOptions(ctx)
 }
 
-// WithFinancialAPIOptions is the former name of WithExternalAPIOptions.
-//
-// Deprecated: use WithExternalAPIOptions. The options are identical.
-func WithFinancialAPIOptions(ctx workflow.Context) workflow.Context {
-	return activity.WithExternalAPIOptions(ctx)
-}
-
 // WithNotificationOptions applies options for best-effort notification delivery
 // (email, SMS, push): 2 min schedule, 3 attempts, fixed-rate retry.
 func WithNotificationOptions(ctx workflow.Context) workflow.Context {
@@ -154,11 +147,6 @@ var IsCompensationError = activity.IsCompensationError
 // IdempotencyKey returns "{WorkflowID}/{RunID}/{ActivityID}" — stable across
 // retries of the activity, unique per workflow run.
 var IdempotencyKey = activity.IdempotencyKey
-
-// IdempotencyKeyNoRetry is the former name of IdempotencyKey.
-//
-// Deprecated: use IdempotencyKey.
-var IdempotencyKeyNoRetry = activity.IdempotencyKeyNoRetry //nolint:staticcheck // deprecated alias re-exported for compatibility
 
 // ---------------------------------------------------------------------------
 // Saga
@@ -355,16 +343,6 @@ const (
 	SLALevelWarn   = wf.SLALevelWarn
 	SLALevelBreach = wf.SLALevelBreach
 )
-
-// SLAConfig configures the polling SLA monitor.
-//
-// Deprecated: use WatchSLA inside the workflow.
-type SLAConfig = client.SLAConfig
-
-// SLABreachEvent is delivered to SLAConfig.AlertFn on threshold breach.
-//
-// Deprecated: use WatchSLA inside the workflow.
-type SLABreachEvent = client.SLABreachEvent
 
 // ---------------------------------------------------------------------------
 // Parallel execution

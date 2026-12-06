@@ -211,7 +211,7 @@ func XxxWorkflow(ctx workflow.Context, input XxxInput) error {
    - Duplicate execution → idempotency đảm bảo
 ```
 
-Hành vi phụ thuộc server thật (Update validator, schedule, history length, codec, shutdown, Redis) → thêm **integration test** trong `integration/` (`make redis-up && make test-integration`). Workflow đã có running instances → **replay test**. Trước khi push: `make lint test`.
+Hành vi phụ thuộc server thật (Update validator, schedule, history length, codec, shutdown, Redis) → thêm **integration test** trong `integration/` (`make redis-up && make test-integration`). Workflow đã có running instances → **replay test**. Trước khi push: `make lint cover` (độ phủ ≥ 85%); đổi/xoá API exported → ghi dưới **Breaking** trong CHANGELOG (CI kiểm bằng `make api-check`).
 
 **Test helpers — luôn dùng, không mock thủ công:**
 ```go

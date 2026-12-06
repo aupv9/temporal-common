@@ -29,7 +29,6 @@ type Engine struct {
 	logger          log.Logger
 	syncLogger      func()               // flushes the default zap logger on shutdown; no-op for Config.Logger
 	metricsRegistry *prometheus.Registry // non-nil when Metrics.Enabled = true
-	slaEntries      []slaEntry           // registered SLA configs, populated by RegisterWorkflowWithSLA
 	shutdownOnce    sync.Once            // guards Shutdown so Start + an explicit Shutdown don't double-stop
 }
 

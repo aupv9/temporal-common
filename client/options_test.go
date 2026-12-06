@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/aupv9/temporal-common/codec"
 	"github.com/aupv9/temporal-common/observability"
@@ -128,6 +129,23 @@ func TestBuildClientOptions_Encryption_EncryptsPayloadsAndFailures(t *testing.T)
 	assert.NotContains(t, f.GetMessage(), "4111", "failure messages must not be stored in clear text")
 	require.NotNil(t, f.GetEncodedAttributes())
 	assert.Equal(t, codec.MetadataEncoding, string(f.GetEncodedAttributes().Metadata["encoding"]))
+}
+
+// Causes are failures of their own in the chain sent to the server; each one
+// is encrypted, and the worker decrypts the whole chain.
+func TestBuildClientOptions_Encryption_EncryptsFailureCauses(t *testing.T) {
+	cfg := baseConfig()
+	cfg.Encryption = testKeys(t)
+	fc := mustBuild(t, cfg).o.FailureConverter
+	cause := errors.New("card 4111-1111 declined by issuer")
+
+	f := fc.ErrorToFailure(temporal.NewApplicationErrorWithCause("charge failed", "RetryableError", cause))
+
+	require.NotNil(t, f.GetCause())
+	assert.NotContains(t, f.String(), "4111", "no message in the chain is stored in clear text")
+	back := fc.FailureToError(f)
+	assert.ErrorContains(t, back, "charge failed")
+	assert.EqualError(t, errors.Unwrap(back), "card 4111-1111 declined by issuer")
 }
 
 func TestBuildClientOptions_EncryptionAndDataConverter_Error(t *testing.T) {

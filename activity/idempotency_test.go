@@ -51,8 +51,3 @@ func TestIdempotencyKey_UniqueAcrossActivities(t *testing.T) {
 		tc.IdempotencyKey(makeInfo("wf-1", "run-1", "act-A", 1)),
 		tc.IdempotencyKey(makeInfo("wf-1", "run-1", "act-B", 1)))
 }
-
-func TestIdempotencyKeyNoRetry_IsDeprecatedAlias(t *testing.T) {
-	info := makeInfo("wf-1", "run-1", "act", 3)
-	assert.Equal(t, tc.IdempotencyKey(info), tc.IdempotencyKeyNoRetry(info))
-}

@@ -183,4 +183,4 @@ err := temporalcommon.ExecuteIdempotent(ctx, store, key, &result, fn)
 
 ## Trước khi push
 
-`make lint test` phải sạch (CI chạy cùng version golangci-lint). Thay đổi người dùng thấy được → ghi vào `## [Unreleased]` trong `CHANGELOG.md`; breaking change ghi dưới **Breaking**. Quy trình release: `CONTRIBUTING.md`.
+`make lint cover` phải sạch (CI chạy cùng version golangci-lint; độ phủ của các package thư viện tối thiểu 85%). Thay đổi người dùng thấy được → ghi vào `## [Unreleased]` trong `CHANGELOG.md`; breaking change ghi dưới **Breaking** — CI chạy `make api-check` (gorelease, so với tag release gần nhất) và fail nếu API exported bị xoá/đổi mà không có mục Breaking. API mới quan trọng → thêm `Example` trong `example*_test.go` ở root. Quy trình release: `CONTRIBUTING.md`.

@@ -36,7 +36,6 @@ func flakyActivity(_ context.Context) error {
 
 var presets = map[string]func(workflow.Context) workflow.Context{
 	"external":     activity.WithExternalAPIOptions,
-	"financial":    activity.WithFinancialAPIOptions, // deprecated alias
 	"notification": activity.WithNotificationOptions,
 	"internal":     activity.WithInternalServiceOptions,
 	"longRunning":  activity.WithLongRunningOptions,

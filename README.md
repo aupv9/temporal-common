@@ -178,7 +178,7 @@ func SubmitActivity(ctx context.Context, input SubmitInput) (SubmitResult, error
 - the key is claimed with a lease (renewed while running), so concurrent attempts never both execute — a crashed worker's claim expires after `DefaultLease` (30s);
 - if the store is unavailable it fails **closed** with a retryable `IdempotencyStoreUnavailable` error.
 
-Production store: `temporalcommon.NewRedisIdempotencyStore(rdb, "my-service")` with any go-redis v9 client (single node, Sentinel, Cluster). `IdempotencyKeyNoRetry` is a deprecated alias of `IdempotencyKey`.
+Production store: `temporalcommon.NewRedisIdempotencyStore(rdb, "my-service")` with any go-redis v9 client (single node, Sentinel, Cluster).
 
 ### 5. Workflow Versioning
 
@@ -269,7 +269,7 @@ temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{
 })
 ```
 
-Durable timers inside the workflow raise each level exactly once per workflow — however many workers run, and across restarts — and increment `temporal_common_sla_breach_total{level="warn|breach"}`. Pass `Since` to keep counting across continue-as-new. The polling `RegisterWorkflowWithSLA` is deprecated.
+Durable timers inside the workflow raise each level exactly once per workflow — however many workers run, and across restarts — and increment `temporal_common_sla_breach_total{level="warn|breach"}`. Pass `Since` to keep counting across continue-as-new.
 
 ### 10. Schedules
 

@@ -188,6 +188,7 @@ func TestExecuteIdempotent_HolderStillRunning_RetryableInProgressError(t *testin
 	require.True(t, errors.As(err, &appErr))
 	assert.Equal(t, activity.ErrTypeIdempotencyInProgress, appErr.Type())
 	assert.False(t, appErr.NonRetryable(), "in-progress must be retried later")
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 func TestExecuteIdempotent_HolderFinishesWhileWaiting_ReturnsItsResult(t *testing.T) {
@@ -241,6 +242,7 @@ func TestExecuteIdempotent_AcquireFailure_FailsClosedAndRetryable(t *testing.T) 
 	require.True(t, errors.As(err, &appErr))
 	assert.Equal(t, activity.ErrTypeIdempotencyUnavailable, appErr.Type())
 	assert.False(t, appErr.NonRetryable())
+	assert.ErrorIs(t, err, errConnRefused)
 }
 
 type acquireFailsStore struct {

@@ -178,7 +178,7 @@ func SubmitActivity(ctx context.Context, input SubmitInput) (SubmitResult, error
 - key được giành quyền (claim) với lease, tự gia hạn khi đang chạy, nên hai lần thử đồng thời không bao giờ cùng thực thi. Claim của worker bị crash hết hạn sau `DefaultLease` (30s);
 - nếu store không truy cập được thì **dừng lại (fail closed)** với lỗi retryable `IdempotencyStoreUnavailable`.
 
-Store cho production: `temporalcommon.NewRedisIdempotencyStore(rdb, "my-service")` với bất kỳ client go-redis v9 nào (single node, Sentinel, Cluster). `IdempotencyKeyNoRetry` là alias deprecated của `IdempotencyKey`.
+Store cho production: `temporalcommon.NewRedisIdempotencyStore(rdb, "my-service")` với bất kỳ client go-redis v9 nào (single node, Sentinel, Cluster).
 
 ### 5. Workflow Versioning
 
@@ -269,7 +269,7 @@ temporalcommon.WatchSLA(ctx, temporalcommon.SLAPolicy{
 })
 ```
 
-Timer bền vững ngay trong workflow báo mỗi mức đúng một lần cho mỗi workflow — dù chạy bao nhiêu worker và qua cả restart — và tăng `temporal_common_sla_breach_total{level="warn|breach"}`. Truyền `Since` để tiếp tục tính qua continue-as-new. `RegisterWorkflowWithSLA` (polling) đã deprecated.
+Timer bền vững ngay trong workflow báo mỗi mức đúng một lần cho mỗi workflow — dù chạy bao nhiêu worker và qua cả restart — và tăng `temporal_common_sla_breach_total{level="warn|breach"}`. Truyền `Since` để tiếp tục tính qua continue-as-new.
 
 ### 10. Schedule
 

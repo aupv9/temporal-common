@@ -40,9 +40,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
-      - name: Unit, workflow and replay tests
-        run: go test -race -count=1 -coverprofile=coverage.out ./...
+      - name: Unit, workflow and replay tests, coverage of the library packages
+        run: make cover
       - name: Coverage summary
+        if: always()
         run: |
           {
             echo '### Coverage (Go ${{ matrix.go }})'
@@ -50,6 +51,19 @@ jobs:
             go tool cover -func=coverage.out | tail -n 1
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  api:
+    name: API compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # release tags are the comparison base
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Compare the exported API with the last release
+        run: make api-check
 
   integration:
     name: Integration (Temporal dev server + Redis)
