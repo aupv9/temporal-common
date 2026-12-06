@@ -8,6 +8,8 @@ versions may contain breaking changes; they are always listed under
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
 ### Breaking
 
 - Removed the APIs deprecated in v0.1.0, from the facade and from the
